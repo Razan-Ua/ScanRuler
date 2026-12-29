@@ -7,6 +7,19 @@ saves carry the same number as `appVersion`. How a release is cut is in
 
 ## Unreleased
 
+- **Extend, to pull a surface past its edge** (2026-12-30).
+  When a surface falls short of what should trim it, press Extend in
+  Reverse engineer, click an outer edge of the surface or a corner, and
+  pull the arrow, or type the distance. The surface runs on straight
+  along its own slope there. A corner pulls both edges that meet in it,
+  and the gap between them is filled.
+
+- **A Sketch button** (2026-12-30).
+  It asks what to sketch on. With On a plane you click a plane or a flat
+  face of a body in the viewport. With Through 3 points you click three
+  points on the scan or a body, and the sketch opens on the plane through
+  them.
+
 - **Fit surface follows a long bend** (2026-12-29).
   A marking that curves round a long way, such as the whole side of a
   handle, used to be refused with "The surface runs away from its

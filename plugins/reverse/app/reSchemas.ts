@@ -781,6 +781,18 @@ export const FEATURE_IN: Record<string, JsonSchema> = {
     ['kind', 'body', 'edges'],
     'Round edges, at one radius or at radii that change along a chain of edges.',
   ),
+  extend: obj(
+    {
+      kind: kind('extend'),
+      name: nameIn,
+      body: { ...bodyRef, description: 'The sheet or fitted surface to carry on: its name or id.' },
+      edges: arr(edgePick, 'Its outer edges to carry it on past — by index, by fingerprint, or by a query, which is kept and run again at every rebuild. Two that meet in a corner have the corner filled.', { minItems: 1 }),
+      distance: num('mm past the edges, straight along the surface’s own slope there.', { exclusiveMinimum: 0 }),
+      exprs: exprsIn('distance'),
+    },
+    ['kind', 'body', 'edges', 'distance'],
+    'Carry a sheet on past its outer edges, where it falls short of what it is to be trimmed by.',
+  ),
   chamfer: obj(
     {
       kind: kind('chamfer'),

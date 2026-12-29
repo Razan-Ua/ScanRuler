@@ -25,7 +25,9 @@ import { ModelSlot } from '../../../src/ui/ModelSlot'
 import { SketchEditor } from './SketchEditor'
 import { ParameterList } from './ParameterList'
 import { drivenBy, featureExpressionErrors } from '../core/parameters'
-import { ContextChips, SKETCH_STARTED } from './ContextChips'
+import { SKETCH_STARTED } from '../app/sketchOnFace'
+import { ContextChips } from './ContextChips'
+import { SketchButton, SketchPickBox } from './SketchButton'
 import { BodyList } from './BodyList'
 import { bodiesOfPick } from '../core/bodyFolders'
 import { ThreadIcon } from './ThreadIcon'
@@ -296,7 +298,9 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
             <span>Sketch on</span>
             <PlaneSelect value={null} testId="sketch-plane-select" placeholder="Choose a plane…" onChange={startSketchOn} />
           </label>
+          <SketchPickBox />
           <div className="kindrow featurekeys" data-test="feature-keys">
+            <SketchButton />
             <button data-test="feature-extrude" disabled={!ready || sketches.length === 0} title="Extrude a sketch's regions — pick them in the viewport" onClick={() => re.getState().startExtrude()}>
               <Icon name="extrude" />
               <span>Extrude</span>
@@ -394,6 +398,10 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
               <span>Patch network</span>
             </button>
             <TrimButton disabled={!fileName || !ready || (!bodies.some((b) => b.surface) && !hasSolidElement)} />
+            <button data-test="feature-extend" disabled={!ready || !bodies.some((b) => b.surface)} title="Carry a surface on past its edges where it falls short of a trim — click an outer edge or a corner of it and pull the arrow" onClick={() => re.getState().startFeature('extend')}>
+              <KeyIcon name="extend" />
+              <span>Extend</span>
+            </button>
             <button data-test="feature-thicken" disabled={!ready || !bodies.some((b) => b.surface)} title="Make a sheet or a fitted surface a solid of a thickness — a freeform thin shell's wall from its one skin, where a shell or an offset of a lofted body will not go" onClick={() => re.getState().startFeature('thicken')}>
               <KeyIcon name="shell" />
               <span>Thicken</span>

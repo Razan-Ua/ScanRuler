@@ -14,7 +14,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { frameOnFace, partialRound } from '../core/features'
 import { worldPlaneName } from '../../../src/core/section/frame'
-import { projectFaceOutline } from '../core/project'
+import { sketchOnFace, SKETCH_STARTED } from '../app/sketchOnFace'
 import { snapFitKind } from '../core/snapFace'
 import { selectionInfo } from '../core/selectionInfo'
 import { KeyIcon, type KeyIconName } from './reIcons'
@@ -26,13 +26,10 @@ import { ThreadIcon } from './ThreadIcon'
 import { reverseSession } from '../app/reSession'
 import { usePrefs } from '../../../src/state/prefsStore'
 import { commonFolder, folderOf } from '../core/bodyFolders'
-import type { FaceInfo } from '../core/build'
+import type { EdgeInfo, FaceInfo } from '../core/build'
+import { cornerEdges } from '../core/extendGrip'
 import { folderPathText, isolateBodies, othersHidden } from './BodyList'
 import { pinNoteOnItems, useNotesOn } from '../app/useNotePins'
-
-/** What the status line says as a sketch opens on a plane — from a chip or
- *  from the panel's Sketch on list. */
-export const SKETCH_STARTED = 'Fit the slice chains, or draw the profile with the tools, then create the sketch.'
 
 /** The picture a chip carries — the feature key's own. */
 const CHIP_ICON: Record<string, KeyIconName> = { note: 'note', 'move-body': 'moveBody', edit: 'edit', 'extrude-face': 'extrude', 'move-face': 'moveFace', 'delete-face': 'deleteFace', snap: 'moveFace', draft: 'draft', extrude: 'extrude', revolve: 'revolve', 'revolve-about': 'revolve', hole: 'hole', extract: 'extract', 'sketch-here': 'sketch', 'sketch-on': 'sketch', shell: 'shell', mirror: 'mirror', fillet: 'fillet', chamfer: 'chamfer', 'hide-plane': 'eyeOff', clearance: 'dimDistance' }
@@ -56,6 +53,10 @@ function deleteGroup(bodyId: number, face: FaceInfo): FaceInfo[] {
   const group = reverseSession()?.deleteFacesAt(bodyId, face.hash, true) ?? []
   return group.length > 0 ? group : [face]
 }
+
+const isSheet = (id: number) => useReverse.getState().bodies.find((b) => b.id === id)?.surface === true
+
+const extendChip = (body: number, edges: EdgeInfo[], title: string) => ({ key: 'extend', label: 'Extend', title, run: () => useReverse.getState().startFeature('extend', { body, edges }) })
 
 /** What the chips say for each kind of thing picked. */
 function chipsFor(sel: ReSelection): { key: string; label: string; title: string; run: () => void }[] {
@@ -138,9 +139,7 @@ function chipsFor(sel: ReSelection): { key: string; label: string; title: string
           label: 'Sketch here',
           title: 'Start a sketch on this face of the body, its outline projected into the sketch',
           run: () => {
-            const { entities, skipped } = projectFaceOutline(sel.edges, frame, sel.bodyId)
-            re().startSketch({ kind: 'bodyFace', body: sel.bodyId, face: sel.face.fingerprint, frame }, frame, entities)
-            useStore.getState().setStatus(`Sketch on the face — its outline is projected in${skipped > 0 ? `, all but ${skipped} curved edge${skipped === 1 ? '' : 's'} the sketcher has no piece for` : ''}. Draw on it, or Finish and extrude the outline itself.`)
+            sketchOnFace(sel)
           },
         })
       }
@@ -183,11 +182,14 @@ function chipsFor(sel: ReSelection): { key: string; label: string; title: string
       return [
         { key: 'fillet', label: 'Fillet', title: 'Round this edge — the radius is read off the scan', run: () => re().startFeature('fillet', { body: sel.bodyId, edges: [sel.edge] }) },
         { key: 'chamfer', label: 'Chamfer', title: 'Chamfer this edge', run: () => re().startFeature('chamfer', { body: sel.bodyId, edges: [sel.edge] }) },
+        ...(sel.edge.faces.length === 1 && isSheet(sel.bodyId) ? [extendChip(sel.bodyId, [sel.edge], 'Pull this edge to carry the surface on past it')] : []),
         moveChip([sel.bodyId]),
       ]
-    case 'bodyVertex':
-      // A corner is read, not built on.
-      return []
+    case 'bodyVertex': {
+      // A corner is read, not built on — but a sheet's is pulled.
+      const at = isSheet(sel.bodyId) ? cornerEdges(reverseSession()?.topologies.get(sel.bodyId)?.edges ?? [], sel.point) : []
+      return at.length > 0 ? [extendChip(sel.bodyId, at, 'Pull this corner to carry the surface on past the edges that meet in it')] : []
+    }
     case 'bodyItems': {
       // Several edges of one body are rounded or chamfered together, several
       // of its faces opened by one shell; a mixed pick is there to be read.
@@ -198,6 +200,7 @@ function chipsFor(sel: ReSelection): { key: string; label: string; title: string
       if (oneBody && edges.length === sel.items.length) {
         const picked = edges.map((i) => i.edge)
         return [
+          ...(isSheet(body) && picked.every((e) => e.faces.length === 1) ? [extendChip(body, picked, `Pull these ${picked.length} edges to carry the surface on past them`)] : []),
           { key: 'fillet', label: 'Fillet', title: `Round these ${picked.length} edges`, run: () => re().startFeature('fillet', { body, edges: picked }) },
           { key: 'chamfer', label: 'Chamfer', title: `Chamfer these ${picked.length} edges`, run: () => re().startFeature('chamfer', { body, edges: picked }) },
         ]

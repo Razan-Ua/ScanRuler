@@ -118,6 +118,10 @@ export const reverseKeyboard: KeyboardContribution = {
         return true
       }
     }
+    if (re.sketchPick) {
+      if (e.key === 'Escape') re.cancelSketchPick()
+      return true
+    }
     if (e.key === 'Escape') {
       // The Note key put down first, then the selection.
       if (useNotes.getState().placing) {

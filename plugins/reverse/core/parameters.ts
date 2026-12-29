@@ -274,6 +274,8 @@ export function slotsOf<T extends Slotted>(x: T, kind: string | undefined = x.ki
       return [field('thickness', 'Wall', 'length', positive)]
     case 'fillet':
       return [field('radius', 'Radius', 'length', positive)]
+    case 'extend':
+      return [field('distance', 'Distance', 'length', positive)]
     case 'chamfer': {
       const out: Slot<T>[] = [field('distance', 'Distance', 'length', positive)]
       if (f.mode === 'twoDistances') out.push(field('distance2', 'Distance 2', 'length', positive))

@@ -87,6 +87,7 @@ export function keyParameterPaths(f: Feature): string[] {
     case 'fillet':
       return ['radius']
     case 'chamfer':
+    case 'extend':
       return ['distance']
     case 'hole':
       return ['diameter']
@@ -237,6 +238,7 @@ export const KIND_LABELS: Record<Feature['kind'] | 'coil', string> = {
   shell: 'Shell',
   fillet: 'Fillet',
   chamfer: 'Chamfer',
+  extend: 'Extend',
   hole: 'Hole',
   thread: 'Thread',
   extract: 'Extract',
@@ -301,4 +303,4 @@ export function leanAfterSnap(s: Pick<ReState, 'nextFeatureId' | 'nextOfKind'>, 
 }
 
 /** Every editor but the one opening put away, with what goes with them. */
-export const CLOSE_OTHERS = { sketchDraft: null, extrudeDraft: null, revolveDraft: null, featureDraft: null, preview: { status: 'idle' } as PreviewInfo, selection: null, listSelection: NO_PICK, gripField: null, hint: null, bodyPick: null }
+export const CLOSE_OTHERS = { sketchDraft: null, extrudeDraft: null, revolveDraft: null, featureDraft: null, preview: { status: 'idle' } as PreviewInfo, selection: null, listSelection: NO_PICK, gripField: null, hint: null, bodyPick: null, sketchPick: null }

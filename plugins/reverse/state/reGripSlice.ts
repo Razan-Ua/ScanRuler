@@ -94,7 +94,7 @@ export const gripSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'preview'
       return
     }
     if (d && (side === 'radius' || side === 'thickness')) {
-      const current = d.kind === 'fillet' ? d.radius : d.kind === 'chamfer' ? d.distance : d.kind === 'shell' ? d.thickness : null
+      const current = d.kind === 'fillet' ? d.radius : d.kind === 'chamfer' || d.kind === 'extend' ? d.distance : d.kind === 'shell' ? d.thickness : null
       if (current === null) return
       if (phase === 'start') {
         gripStart = { length: current }
@@ -102,7 +102,7 @@ export const gripSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'preview'
       } else if (phase === 'move' && gripStart && 'length' in gripStart) {
         const v = Math.round(dragLength(gripStart.length, delta) * 100) / 100
         if (d.kind === 'fillet') set({ featureDraft: unlinkSlots({ ...d, radius: v, radiusTyped: true }, ['radius']) })
-        else if (d.kind === 'chamfer') set({ featureDraft: unlinkSlots({ ...d, distance: v }, ['distance']) })
+        else if (d.kind === 'chamfer' || d.kind === 'extend') set({ featureDraft: unlinkSlots({ ...d, distance: v }, ['distance']) })
         else if (d.kind === 'shell') set({ featureDraft: unlinkSlots({ ...d, thickness: v, thicknessFrom: 'typed' as const }, ['thickness']) })
       } else if (phase === 'end') gripStart = null
     }
@@ -134,7 +134,7 @@ export const gripSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'preview'
       if (s.revolveDraft && side === 'turn') return { revolveDraft: unlinkSlots({ ...s.revolveDraft, angleDeg: revolveAngle(value, s.revolveDraft.pitch) }, gripSlotPaths('turn', null)) }
       const d = s.featureDraft
       if (d && side === 'radius' && d.kind === 'fillet') return { featureDraft: unlinkSlots({ ...d, radius: Math.abs(value), radiusTyped: true }, ['radius']) }
-      if (d && side === 'radius' && d.kind === 'chamfer') return { featureDraft: unlinkSlots({ ...d, distance: Math.abs(value) }, ['distance']) }
+      if (d && side === 'radius' && (d.kind === 'chamfer' || d.kind === 'extend')) return { featureDraft: unlinkSlots({ ...d, distance: Math.abs(value) }, ['distance']) }
       if (d && side === 'thickness' && d.kind === 'shell') return { featureDraft: unlinkSlots({ ...d, thickness: Math.abs(value), thicknessFrom: 'typed' as const }, ['thickness']) }
       if (d && side === 'move' && d.kind === 'moveFace') return { featureDraft: unlinkSlots({ ...d, offset: value, reading: null }, ['offset']) }
       if (d && d.kind === 'moveBody' && isMoveGripSide(side)) {

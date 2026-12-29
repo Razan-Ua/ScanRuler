@@ -109,6 +109,8 @@ export type BuildStep =
    *  `angleDeg` with it, and `flip` for the other reference face — see
    *  ChamferFeature. */
   | { kind: 'chamfer'; id: number; name: string; body: number; edges: EdgeRef[]; edgesWhere?: StoredPick<EdgeRef>[]; distance: number; chain: boolean; skipFailing?: boolean; mode?: Exclude<ChamferMode, 'equal'>; distance2?: number; angleDeg?: number; flip?: boolean }
+  /** A sheet carried on past its outer edges — see ExtendFeature. */
+  | { kind: 'extend'; id: number; name: string; body: number; edges: EdgeRef[]; edgesWhere?: StoredPick<EdgeRef>[]; distance: number }
   | { kind: 'hole'; id: number; name: string; body: number; origin: Vec3; dir: Vec3; radius: number; depth: number | null; oneWay?: boolean }
   | { kind: 'thread'; id: number; name: string; body: number; face: FaceRef; standard: ThreadStandard; diameter: number; pitch: number; leftHanded: boolean; length: number | null; start: number; flip: boolean; offset: number; chamfer: boolean }
   | { kind: 'extract'; id: number; name: string; primitive: Primitive; op: BodyOp; target?: number }

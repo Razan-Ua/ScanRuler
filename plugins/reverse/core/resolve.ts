@@ -264,6 +264,12 @@ export function resolveFeatures(
       else steps.push({ kind: 'fillet', id: f.id, name: f.name, body: f.body, edges: f.edges, ...queriesOf(f), radius: f.radius, chain: f.chain, ...(f.skipFailing ? { skipFailing: true } : {}), ...(variable.length > 0 ? { variable } : {}) })
       continue
     }
+    if (f.kind === 'extend') {
+      if (f.edges.length === 0) failed(f, 'Pick the edges to extend.')
+      else if (!(f.distance > 0)) failed(f, 'The extension needs a distance.')
+      else steps.push({ kind: 'extend', id: f.id, name: f.name, body: f.body, edges: f.edges, ...queriesOf(f), distance: f.distance })
+      continue
+    }
     if (f.kind === 'chamfer') {
       if (f.edges.length === 0) failed(f, 'Pick the edges to chamfer.')
       else if (!(f.distance > 0)) failed(f, 'The chamfer needs a distance.')
