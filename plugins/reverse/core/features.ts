@@ -1061,6 +1061,19 @@ export function constrainRefs(elements: ResolveContext['elements']): ConstrainRe
  *  cylinder, cone or sphere, reaching past the part. */
 export type TrimTool = { kind: 'body'; id: number } | { kind: 'element'; id: number }
 
+/** A trim whose pieces are chosen by hand, as a CAD's surface trim: the
+ *  surfaces among the tools are cut where they cross each other and by the
+ *  planes, the measured elements and the solids, which only cut; every
+ *  piece stays but the ones taken away. The scan has no say in it. */
+export interface TrimByHand {
+  /** Planes that cut and leave nothing of their own. */
+  planes: PlaneRef[]
+  /** The pieces taken away, each by a point on it: a piece has no name that
+   *  outlives a change to the surface or the plane, but where it lay is
+   *  still where it lies. */
+  away: Vec3[]
+}
+
 /** A set of surfaces closed into a solid: a box round the scan is split by
  *  every tool, and of the faces that makes, the ones lying on the scan are
  *  kept and sewn. A set that does not close leaves a surface body of the
@@ -1075,6 +1088,8 @@ export interface TrimFeature extends FeatureFlags {
   tolerance: number
   /** The share of a face's samples that must lie on the scan. */
   overlap: number
+  /** Trimmed by hand rather than by the scan — see TrimByHand. */
+  hand?: TrimByHand
   /** The expressions driving the numbers above, by the field as the box
    *  shows it — see parameters.ts; the numbers hold what they last came
    *  to. Absent when every number was typed as one. */

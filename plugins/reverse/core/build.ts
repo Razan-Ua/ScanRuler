@@ -62,7 +62,7 @@ import { cutElsewhereWords, cutsElsewhere } from './cutElsewhere'
 import { ScanPaths } from '../../../src/core/geometry/scanPath'
 import { type NetworkBodies, type NetworkReading, readNetwork } from './network'
 import { emptyReport, networkBody, networkGhost, type NetworkReport } from './networkBody'
-export { type BodyBrief, type BodyCheck, type BodyStep, type BuildResult, type BuildSteps, type BuiltBody, type Diagnosis, type DrawnBody, type EdgeBrief, type EdgeInfo, type FaceInfo, type FeatureResult, type FilletTries, type FilletTry, type Overlap, type PreviewResult, type PreviewStep, type SketchStep, type SolidStep, stepKeys, type SurfaceReport, type TrimReport } from './buildTypes'
+export { type TrimPiece, type BodyBrief, type BodyCheck, type BodyStep, type BuildResult, type BuildSteps, type BuiltBody, type Diagnosis, type DrawnBody, type EdgeBrief, type EdgeInfo, type FaceInfo, type FeatureResult, type FilletTries, type FilletTry, type Overlap, type PreviewResult, type PreviewStep, type SketchStep, type SolidStep, stepKeys, type SurfaceReport, type TrimReport } from './buildTypes'
 
 /** How far out of the face a hole drilled into one starts, mm. */
 const HOLE_LEAD_MM = 0.01
@@ -142,6 +142,33 @@ const MEET_SAMPLES = 64
 /** How far apart the pieces of one sheet may lie and still be sewn into
  *  one, mm: they share the edges the cut left, a hair apart at most. */
 const SHEET_SEW_MM = 1e-3
+
+/** What the pieces of a trim by hand are sewn within, mm: each surface is cut
+ *  on its own, and two freeform surfaces' crossing computed from either side
+ *  comes out a few microns apart. */
+const HAND_SEW_MM = 1e-2
+
+/** How far a point kept for a piece may come to lie from it, as a share of
+ *  the piece's diagonal, before it stands for no piece at all. */
+const HAND_POINT_REACH = 0.25
+
+/** A point well inside a mesh: the middle of its largest triangle. */
+function amid(mesh: Pick<KernelMesh, 'positions' | 'indices'>): Vec3 {
+  const p = mesh.positions
+  const at = (i: number): Vec3 => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]
+  let most = -1
+  let middle: Vec3 = [0, 0, 0]
+  for (let t = 0; t + 2 < mesh.indices.length; t += 3) {
+    const a = at(mesh.indices[t]), b = at(mesh.indices[t + 1]), c = at(mesh.indices[t + 2])
+    const n = cross(sub(b, a), sub(c, a))
+    const area = dot(n, n)
+    if (area > most) {
+      most = area
+      middle = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]
+    }
+  }
+  return middle
+}
 
 /** A face fragment needs scan support along its surface. A perpendicular
  *  neighbour, such as the floor just above a wall's cut-off, cannot count. */
@@ -471,11 +498,110 @@ export class Builder {
     }
   }
 
+  /** The pieces a trim by hand cuts its surfaces into, kept from one click
+   *  to the next: which of them are taken away changes nothing about the
+   *  cuts, and the cuts are what takes the time. Let go at the next build,
+   *  whose bodies are others. */
+  private handCuts: { key: string; pieces: { shape: Shape; own: boolean; mesh: KernelMesh; at: Vec3 }[] } | null = null
+
+  private forgetHandCuts(): void {
+    if (this.handCuts) this.kernel.release(...this.handCuts.pieces.filter((p) => p.own).map((p) => p.shape))
+    this.handCuts = null
+  }
+
+  /** The surfaces of a trim by hand, each cut by all the others and by
+   *  what only cuts: the solids, the measured elements and the planes. */
+  private handPieces(step: Extract<BuildStep, { kind: 'trim' }>): { shape: Shape; own: boolean; mesh: KernelMesh; at: Vec3 }[] {
+    const k = this.kernel
+    const key = JSON.stringify([step.bodies, step.primitives])
+    if (this.handCuts?.key === key) return this.handCuts.pieces
+    this.forgetHandCuts()
+    const sheets: Shape[] = []
+    const knives: Shape[] = []
+    const made: Shape[] = []
+    const pieces: { shape: Shape; own: boolean; mesh: KernelMesh; at: Vec3 }[] = []
+    let done = false
+    try {
+      for (const id of step.bodies) {
+        const b = this.bodyById(id)
+        if (!b) throw new Error('A surface this trim cuts is gone, or failed to build.')
+        ;(b.surface ? sheets : knives).push(b.shape)
+      }
+      if (sheets.length === 0) throw new Error('Pick a surface to trim — a solid only cuts.')
+      const box = this.trimBox([...sheets, ...knives])
+      const diagonal = Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2])
+      const middle = scale([box.min[0] + box.max[0], box.min[1] + box.max[1], box.min[2] + box.max[2]], 0.5)
+      for (const p of step.primitives) {
+        // A coordinate plane's origin is the part's zero, which a scan as it
+        // came may lie far away from: the face is laid out round the part.
+        const about = p.kind === 'plane' ? { ...p, origin: addScaled(middle, p.normal, dot(sub(p.origin, middle), p.normal)) } : p
+        const s = this.trimPrimitive(about, diagonal)
+        made.push(s)
+        knives.push(s)
+      }
+      for (const sheet of sheets) {
+        const tools = [...sheets.filter((s) => s !== sheet), ...knives]
+        const cut = tools.length > 0 ? k.sheetPieces(sheet, tools, SHEET_SEW_MM) : [sheet]
+        const own = tools.length > 0
+        for (const shape of cut) pieces.push({ shape, own, mesh: { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) }, at: [0, 0, 0] })
+      }
+      for (const p of pieces) {
+        p.mesh = k.mesh(p.shape, surfaceMeshDeflection(diagonalOf(k, p.shape)))
+        p.at = amid(p.mesh)
+      }
+      this.handCuts = { key, pieces }
+      done = true
+      return pieces
+    } finally {
+      k.release(...made, ...(done ? [] : pieces.filter((p) => p.own).map((p) => p.shape)))
+    }
+  }
+
+  /** A trim by hand: its pieces, and by which of the kept points each is
+   *  taken away — the piece nearest a point, unless the surfaces have
+   *  moved so far from it that it names none of them any more. */
+  private handChoice(step: Extract<BuildStep, { kind: 'trim' }>): { shape: Shape; mesh: KernelMesh; at: Vec3; by: Vec3[] }[] {
+    const k = this.kernel
+    const pieces = this.handPieces(step).map(({ shape, mesh, at }) => ({ shape, mesh, at, by: [] as Vec3[] }))
+    for (const point of step.away ?? []) {
+      let best = Infinity
+      let nearest: (typeof pieces)[number] | null = null
+      for (const p of pieces) {
+        const d = k.distanceToPoint(p.shape, point)
+        if (d < best) {
+          best = d
+          nearest = p
+        }
+      }
+      if (nearest && best <= HAND_POINT_REACH * diagonalOf(k, nearest.shape)) nearest.by.push(point)
+    }
+    return pieces
+  }
+
+  /** The pieces a trim by hand keeps, sewn: a solid where they close, else
+   *  a surface body with its open edges. */
+  private handTrimOf(step: Extract<BuildStep, { kind: 'trim' }>): { shape: Shape; report: TrimReport; surface: boolean } {
+    const k = this.kernel
+    const pieces = this.handChoice(step)
+    const kept = pieces.filter((p) => p.by.length === 0).map((p) => p.shape)
+    if (kept.length === 0) throw new Error('Every piece is taken away — bring one back.')
+    const solid = k.sewTrimSolid(kept, HAND_SEW_MM)
+    if (solid !== null) return { shape: solid, report: { faces: pieces.length, kept: kept.length, closed: true, openEdges: [], nonManifoldEdges: [], byHand: true }, surface: false }
+    const { shape } = k.sewSheet(kept, HAND_SEW_MM)
+    try {
+      return { shape, report: { faces: pieces.length, kept: kept.length, closed: false, ...this.trimJoins(shape), byHand: true }, surface: true }
+    } catch (error) {
+      k.release(shape)
+      throw error
+    }
+  }
+
   /** The automatic trim: a box round the scan split by every tool, the
    *  faces that makes tested against the scan, the ones lying on it sewn
    *  — a solid when they close, a surface body of the kept faces with its
    *  open edges otherwise. See features.ts TrimFeature. */
   private trimOf(step: Extract<BuildStep, { kind: 'trim' }>): { shape: Shape; report: TrimReport; surface: boolean } {
+    if (step.away) return this.handTrimOf(step)
     const k = this.kernel
     if (!this.scan) throw new Error('The scan is not here to trim against.')
     const tools: Shape[] = []
@@ -2213,6 +2339,7 @@ export class Builder {
     if (step.kind === 'import') return this.importPreview(step)
     if (step.kind === 'moveBody') return this.movePreview(step)
     if (step.kind === 'network') return this.networkPreview(step)
+    if (step.kind === 'trim' && step.away) return this.handPreview(step)
     const began = performance.now()
     const solid =
       step.kind === 'extrude' || step.kind === 'revolve'
@@ -2248,6 +2375,22 @@ export class Builder {
       return { mesh, volume: k.volume(shape), closed, ...(onBody ? { edges: true } : {}), ...(failure ? { failure } : {}) }
     } finally {
       k.release(shape)
+    }
+  }
+
+  /** A trim by hand as it stands: the kept pieces as one mesh, and every
+   *  piece on its own to click. With nothing kept it is no failure yet —
+   *  the pieces have to stay on the part for one to be brought back. */
+  private handPreview(step: Extract<BuildStep, { kind: 'trim' }>): PreviewResult {
+    const pieces = this.handChoice(step)
+    const kept = pieces.filter((p) => p.by.length === 0)
+    const shown = pieces.map((p) => ({ mesh: { positions: p.mesh.positions, normals: p.mesh.normals, indices: p.mesh.indices }, at: p.at, by: p.by }))
+    if (kept.length === 0) return { mesh: { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) }, volume: 0, closed: false, trim: { faces: pieces.length, kept: 0, closed: false, openEdges: [], nonManifoldEdges: [], byHand: true }, pieces: shown }
+    const { shape, report, surface } = this.handTrimOf(step)
+    try {
+      return { mesh: this.kernel.mesh(shape, surfaceMeshDeflection(diagonalOf(this.kernel, shape))), volume: surface ? 0 : this.kernel.volume(shape), closed: report.closed, trim: report, pieces: shown }
+    } finally {
+      this.kernel.release(shape)
     }
   }
 
@@ -3529,6 +3672,7 @@ export class Builder {
     // The picks the last build found are this build's before; a step not
     // played again keeps what it had.
     this.stepsInPlay = steps
+    this.forgetHandCuts()
     const was = this.standing
     const keys = reuse ? stepKeys(steps, sketchOf) : []
     // The longest run of first steps the tree holds a state for, walked
@@ -5079,6 +5223,7 @@ export class Builder {
 
   dispose(): void {
     this.settleOffered()
+    this.forgetHandCuts()
     this.imported.clear()
     this.clearTree()
     if (this.standing) this.letGo(this.standing.states)

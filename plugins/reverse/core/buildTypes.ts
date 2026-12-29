@@ -48,6 +48,9 @@ export interface PreviewResult {
   closed: boolean
   surface?: SurfaceReport
   trim?: TrimReport
+  /** A trim by hand: every piece the cuts made, the ones taken away with
+   *  them, for the part to show and a click to take or bring back. */
+  pieces?: TrimPiece[]
   network?: NetworkReport
   /** A round, a chamfer or a shell whose preview left no closed solid:
    *  where it went wrong, for the box and the part. */
@@ -250,7 +253,16 @@ export interface RoundTripFind {
   done: boolean
 }
 
-/** An automatic trim's reading of itself: how many faces the tools cut
+/** One piece of a surface trimmed by hand. */
+export interface TrimPiece {
+  mesh: Pick<KernelMesh, 'positions' | 'normals' | 'indices'>
+  /** A point well inside it — what a click on it is kept as. */
+  at: Vec3
+  /** The kept points that take it away; none while it stays. */
+  by: Vec3[]
+}
+
+/** A trim's reading of itself: how many faces the tools cut
  *  space into, how many lay on the scan and were kept, whether they closed
  *  into a solid, and the free and non-manifold edges — as polylines,
  *  for drawing on the part. */
@@ -260,6 +272,9 @@ export interface TrimReport {
   closed: boolean
   openEdges: Float32Array[]
   nonManifoldEdges: Float32Array[]
+  /** Its pieces were chosen by hand: open edges are then what was asked
+   *  for, and no alarm. */
+  byHand?: true
 }
 
 /** A Fit Surface's reading of itself: the residuals along the normal and

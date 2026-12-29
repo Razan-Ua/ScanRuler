@@ -84,6 +84,7 @@ export function featureDraftReady(d: FeatureDraft): boolean {
     case 'network':
       return networkReady(d)
     case 'trim':
+      if (d.hand) return d.tools.some((t) => t.kind === 'body')
       return d.tools.length > 0 && d.tolerance > 0 && d.overlap > 0 && d.overlap <= 1
     case 'draft':
       return d.body !== null && d.neutral !== null && d.faces.length > 0 && [d.angleDeg, ...(d.groups ?? []).map((g) => g.angleDeg)].every((a) => Math.abs(a) > 1e-9 && Math.abs(a) < 89) && (d.groups ?? []).every((g) => g.faces.length > 0)
@@ -248,7 +249,7 @@ export function featureOfDraft(d: FeatureDraft, id: number, name: string): Featu
     case 'surface':
       return { id, kind: 'surface', name, region: d.region, fit: { ...d.fit, net: d.fit.net ? { ...d.fit.net } : null }, shape: d.shape, constrain: { ...d.constrain }, ...(d.regionBox ? { regionBox: d.regionBox } : {}), ...(d.regionStale ? { regionStale: d.regionStale } : {}), visible: true }
     case 'trim':
-      return { id, kind: 'trim', name, tools: d.tools.map((t) => ({ ...t })), tolerance: d.tolerance, overlap: d.overlap, visible: true }
+      return { id, kind: 'trim', name, tools: d.tools.map((t) => ({ ...t })), tolerance: d.tolerance, overlap: d.overlap, ...(d.hand ? { hand: { planes: [...d.hand.planes], away: [...d.hand.away] } } : {}), visible: true }
     case 'draft':
       return { id, kind: 'draft', name, body: d.body!, neutral: d.neutral!, faces: d.faces.map((f) => f.fingerprint), angleDeg: d.angleDeg, ...(d.groups?.length ? { groups: d.groups.map((g) => ({ faces: g.faces.map((f) => f.fingerprint), angleDeg: g.angleDeg })) } : {}), visible: true }
     case 'moveFace':

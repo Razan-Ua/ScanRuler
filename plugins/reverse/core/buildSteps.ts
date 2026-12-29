@@ -149,7 +149,7 @@ export type BuildStep =
    *  is fitted: the step carries the network as drawn — its nodes, curves
    *  and cells by position — and the worker traces and fits it there. */
   | ({ kind: 'network'; id: number; name: string } & Pick<NetworkFeature, 'nodes' | 'curves' | 'cells' | 'spans' | 'fit'>)
-  | { kind: 'trim'; id: number; name: string; bodies: number[]; primitives: TrimPrimitive[]; tolerance: number; overlap: number }
+  | { kind: 'trim'; id: number; name: string; bodies: number[]; primitives: TrimPrimitive[]; tolerance: number; overlap: number; /** By hand: the pieces taken away, a point on each — see TrimByHand. */ away?: Vec3[] }
   /** A sketch placed on the part before the features on it are built: its
    *  face found again and its projected pieces taken again from what they
    *  were projected from, the sketch solved on them — see build.ts

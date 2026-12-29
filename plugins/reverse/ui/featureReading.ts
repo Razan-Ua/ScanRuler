@@ -157,6 +157,11 @@ export function bodyFeatureReading(f: Exclude<Feature, { kind: 'sketch' | 'extru
     case 'offsetBody':
       return { text: `${f.distance >= 0 ? '+' : '−'}${len(Math.abs(f.distance))}${f.keep ? ' · new body' : ''}`, title: `${names(f.body)} ${f.distance >= 0 ? 'grown' : 'shrunk'} ${len(Math.abs(f.distance))} all round${f.keep ? ', the body kept as it was and the offset a body of its own' : ''}` }
     case 'trim':
+      if (f.hand) {
+        const cutters = [...f.hand.planes.map((p) => describePlaneRef(p, ctx, units)), ...f.tools.flatMap((t) => (t.kind === 'element' ? [ctx.elements.find((e) => e.id === t.id)?.name ?? 'a deleted element'] : []))]
+        const cut = f.tools.flatMap((t) => (t.kind === 'body' ? [names(t.id)] : []))
+        return { text: `by hand · ${f.hand.away.length} cut away`, title: `${cut.join(', ')} cut ${[...(cut.length > 1 ? ['where they cross'] : []), ...(cutters.length > 0 ? [`by ${cutters.join(', ')}`] : [])].join(' and ')}, and the pieces chosen by hand taken away` }
+      }
       return { text: `${f.tools.length} surface${f.tools.length === 1 ? '' : 's'} · within ${len(f.tolerance)}`, title: `A box round the scan cut by ${f.tools.map((t) => (t.kind === 'body' ? names(t.id) : (ctx.elements.find((e) => e.id === t.id)?.name ?? 'a deleted element'))).join(', ')}; the faces lying on the scan within ${len(f.tolerance)} over ${Math.round(f.overlap * 100)} % of their samples kept and sewn` }
     case 'import':
       return { text: f.file.name, title: `${f.file.name} imported — ${fileSize(f.file.size)}: a body for every solid in it, named as the file names its parts` }

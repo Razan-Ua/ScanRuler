@@ -392,7 +392,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
               <Icon name="surface" />
               <span>Patch network</span>
             </button>
-            <button data-test="feature-trim" disabled={!fileName || !ready || (!bodies.some((b) => b.surface) && !hasSolidElement)} title="Close a set of fitted surfaces, sheets and measured planes, cylinders, cones and spheres into a solid: the faces they cut space into are kept where they lie on the scan and sewn" onClick={() => re.getState().startFeature('trim')}>
+            <button data-test="feature-trim" disabled={!fileName || !ready || (!bodies.some((b) => b.surface) && !hasSolidElement)} title="Cut surfaces with a plane and where they cross each other, and click the pieces to take away — or have the scan choose the pieces and close them into a solid" onClick={() => re.getState().startFeature('trim', { hand: { planes: [], away: [] } })}>
               <Icon name="trim" />
               <span>Trim</span>
             </button>
@@ -461,7 +461,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
                   ? `${resultText(f, r)} · ${keyParameter(f, len.units)}${exprNote(f)} · ${f.kind === 'extrude' && f.face ? `pulls a face of ${bodyNames(f.face.body)}` : `${f.regions.length} profile${f.regions.length === 1 ? '' : 's'} of ${features.find((g) => g.id === f.sketchId)?.name ?? 'a sketch'}`}`
                   : (() => {
                       const b = bodyFeatureReading(f, bodyNames, { sections, elements }, len.units)
-                      const trimIssues = r?.trim && !r.trim.closed ? trimJoinText(r.trim) : ''
+                      const trimIssues = r?.trim && !r.trim.closed && !r.trim.byHand ? trimJoinText(r.trim) : ''
                       const extra = r?.surface ? ` · σ ${len.fmt(r.surface.rms, 3)}` : r?.trim ? (r.trim.closed ? ` · solid, ${r.trim.kept} of ${r.trim.faces} faces` : ` · surface${trimIssues ? `, ${trimIssues}` : ''}`) : ''
                       return `${b.text}${extra} — ${b.title}`
                     })()
@@ -475,7 +475,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
                 <b className="error" data-test="feature-failed" title="Failed to build — open it (✎) to see why">
                   ⚠
                 </b>
-              ) : r?.trim && !r.trim.closed ? (
+              ) : r?.trim && !r.trim.closed && !r.trim.byHand ? (
                 <b className="warn" title={about}>
                   ⚠ surface
                 </b>

@@ -230,7 +230,8 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
     if (!el?.fit) return
     const re = useReverse.getState()
     if (re.featureDraft?.kind === 'trim') {
-      if (isTrimElement(el.fit)) re.setTrimTools({ kind: 'element', id })
+      if (re.featureDraft.hand && el.fit.kind === 'plane') re.addTrimPlane({ kind: 'plane', id })
+      else if (isTrimElement(el.fit)) re.setTrimTools({ kind: 'element', id })
       return
     }
     // A hole takes an element with an axis; an extract takes one with a
@@ -331,6 +332,7 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
         re.setExtrude({ extent: { ...re.extrudeDraft.extent, body: hit.bodyId, face: hit.face.fingerprint } })
       } else if (!reEditorOpen(re)) re.pickBodyItem({ type: 'face', bodyId: hit.bodyId, face: hit.face, edges: hit.edges }, { x, y }, additive)
     }
+    reSceneOf(scene).onTrimPiecePick = (piece) => useReverse.getState().toggleTrimPiece(piece)
     reSceneOf(scene).onBodyEdgePick = (hit, x, y, additive) => {
       const re = useReverse.getState()
       if (useNotes.getState().placing) pinNoteOnBody(scene, { type: 'edge', ...hit }, x, y)
@@ -378,7 +380,8 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
     }
     reSceneOf(scene).onCoordinatePlanePick = (axis, x, y) => {
       const re = useReverse.getState()
-      if (!reEditorOpen(re)) re.setSelection({ kind: 'coordinatePlane', axis, at: { x, y } })
+      if (re.featureDraft?.kind === 'trim' && re.featureDraft.hand) re.addTrimPlane({ kind: 'world', axis, offset: 0 })
+      else if (!reEditorOpen(re)) re.setSelection({ kind: 'coordinatePlane', axis, at: { x, y } })
     }
     reSceneOf(scene).onClickAway = () => {
       // A click on the scan or on nothing puts the selection away; a turn, a

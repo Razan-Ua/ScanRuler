@@ -1033,10 +1033,11 @@ export const FEATURE_IN: Record<string, JsonSchema> = {
       tools: arr(oneOf([obj({ kind: kind('body'), id: bodyRef }, ['kind', 'id']), obj({ kind: kind('element'), id: oneOf([int('The element’s id.'), str('The element’s name, whole, case aside.', { minLength: 1 })], 'A plane, cylinder, cone, sphere or torus element of 3D Measure, by id or name.') }, ['kind', 'id'])]), 'The surfaces and elements closing the solid.', { minItems: 1 }),
       tolerance: num('mm', { exclusiveMinimum: 0 }),
       overlap: num('', { exclusiveMinimum: 0, maximum: 1 }),
+      hand: nullable(obj({ planes: arr(planeIn, 'Planes that cut and leave nothing of their own.'), away: arr(vec3('A point on a piece to take away.'), 'The pieces taken away, a point on each; every other piece stays.') }), 'By hand: the surfaces among the tools are cut where they cross and by the planes, elements and solids, and the pieces named are taken away — the scan, tolerance and overlap have no say. Null goes back to the scan.'),
       exprs: exprsIn('tolerance, overlap'),
     },
     ['kind', 'tools'],
-    'Close surfaces into a solid against the scan.',
+    'Close surfaces into a solid against the scan, or cut them and take away the pieces chosen (hand).',
   ),
 }
 

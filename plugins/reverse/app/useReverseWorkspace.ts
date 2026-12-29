@@ -20,8 +20,8 @@ import type { EdgeInfo, FaceInfo, PreviewStep } from '../core/build'
 import { liveMapScale, paintedSparse, sparseSummary } from '../core/liveMap'
 import { curvatureRange } from '../../../src/core/geometry/curvature'
 import { cornerUnreadable, readCornerCut } from '../core/filletEstimate'
-import { FACE_SLICE_INSET_MM, liftPoint, type Feature, type PlaneRef, type SketchFeature } from '../core/features'
-import { resolveAxis, resolveFeatures, resolvePlaneFrame } from '../core/resolve'
+import { FACE_SLICE_INSET_MM, liftPoint, type Feature, type PlaneRef, type SketchFeature, type TrimByHand } from '../core/features'
+import { describePlaneRef, resolveAxis, resolveFeatures, resolvePlaneFrame } from '../core/resolve'
 import { chainsOfEdges } from '../core/segment'
 import { imageCorners } from '../core/sketchImage'
 import { edgeGrip, extrudeGrips, extrudeGripsAt, faceGrip, moveGrip, moveGrips, prismStretch, revolveGrip, taperGrip, type FeatureGrip } from '../core/preview'
@@ -203,7 +203,7 @@ export function useReverseWorkspace({
         : null
     if (!delta) return
     const re = useReverse.getState()
-    if (re.features.length + re.rolledBack.length === 0 && !re.sketchDraft && re.featureDraft?.kind !== 'network') return
+    if (re.features.length + re.rolledBack.length === 0 && !re.sketchDraft && re.featureDraft?.kind !== 'network' && re.featureDraft?.kind !== 'trim') return
     // A plane fitted on a face belongs to no element and moves with the
     // part here, as the sketch's own frame does; so does a body's face's
     // frame. The faces and edges the features name by fingerprint — a
@@ -224,6 +224,7 @@ export function useReverseWorkspace({
       curves: n.curves.map((c) => ({ ...c, via: c.via.map(moveAt) })),
       cells: n.cells.map((c) => ({ ...c, seed: moveAt(c.seed), ...(c.centre ? { centre: moveAt(c.centre) } : {}) })),
     })
+    const movedHand = (h: TrimByHand): TrimByHand => ({ planes: h.planes.map(movePlane), away: h.away.map(moveAt) })
     const framed = (f: Feature): Feature =>
       f.kind === 'network'
         ? movedNetwork(f)
@@ -235,7 +236,9 @@ export function useReverseWorkspace({
             ? { ...f, plane: movePlane(f.plane) }
             : f.kind === 'sweep' && f.route
               ? { ...f, route: { ...f.route, points: f.route.points.map(moveAt) } }
-              : f
+              : f.kind === 'trim' && f.hand
+                ? { ...f, hand: movedHand(f.hand) }
+                : f
     const moved = (f: Feature): Feature => movedFingerprints(framed(f), delta)
     useReverse.setState((s) => ({
       features: s.features.map(moved),
@@ -243,6 +246,7 @@ export function useReverseWorkspace({
       rolledBack: s.rolledBack.map(moved),
       sketchDraft: s.sketchDraft ? movedFingerprints({ ...s.sketchDraft, frame: transformFrame(s.sketchDraft.frame, delta), plane: movePlane(s.sketchDraft.plane) }, delta) : null,
       ...(s.featureDraft?.kind === 'network' ? { featureDraft: { ...movedNetwork(s.featureDraft), placing: null, history: [], future: [], suggested: null } } : {}),
+      ...(s.featureDraft?.kind === 'trim' && s.featureDraft.hand ? { featureDraft: { ...s.featureDraft, hand: movedHand(s.featureDraft.hand) } } : {}),
       buildVersion: s.buildVersion + 1,
     }))
     chainsRef.current = null
@@ -285,6 +289,7 @@ export function useReverseWorkspace({
   const featureDraft = useFeatureDraftInputs()
   const trimDraft = featureDraft?.kind === 'trim' ? featureDraft : null
   const trimTools = trimDraft?.tools
+  const trimPlanes = trimDraft?.hand?.planes
   const measured = useStore((s) => s.elements)
   const editingOnBody = featureDraft?.featureId !== undefined && 'body' in featureDraft && featureDraft.body !== null ? { step: featureDraft.featureId, body: featureDraft.body } : null
   // ---- a feature on a body, being set up -------------------------------------------
@@ -306,6 +311,9 @@ export function useReverseWorkspace({
       case 'thread':
         return { mode: 'faces', bodies: null }
       case 'trim':
+        // By hand, a click on a surface being cut takes one of its pieces;
+        // the bodies not in it yet are what is left to click and add.
+        if (d.hand) return { mode: 'faces', bodies: useReverse.getState().bodies.map((b) => b.id).filter((id) => id !== d.featureId && !d.tools.some((t) => t.kind === 'body' && t.id === id)) }
         return { mode: 'faces', bodies: d.featureId === undefined ? null : useReverse.getState().bodies.filter((b) => b.id !== d.featureId).map((b) => b.id) }
       // Faces to move are clicked on their body — any body for the first;
       // snapping one onto the scan, the clicks are the scan's instead.
@@ -580,7 +588,11 @@ export function useReverseWorkspace({
       return clear
     }
     if (trimTools) {
-      reSceneOf(scene).setPlaneHint(null, '#ffffff', '')
+      // The plane under the pointer in the list, or the last one taken.
+      const ref = trimPlanes && (hint?.kind === 'plane' ? hint.ref : trimPlanes.at(-1))
+      const frame = ref ? resolvePlaneFrame(ref, resolveContext()) : null
+      if (ref && frame) reSceneOf(scene).setPlaneHint(frame, '#ffb020', describePlaneRef(ref, useStore.getState()))
+      else reSceneOf(scene).setPlaneHint(null, '#ffffff', '')
       scene.setHintedElements(trimTools.filter((t) => t.kind === 'element').map((t) => t.id))
       return clear
     }
@@ -602,7 +614,7 @@ export function useReverseWorkspace({
     scene.setHintedElements(hint.ref.kind === 'element' ? [hint.ref.id] : [])
     return clear
     // Runs on the listed dependencies only, not on everything it reads.
-  }, [hint, onReverse, sketchFrameKey, sketchName, trimTools, sceneRef])
+  }, [hint, onReverse, sketchFrameKey, sketchName, trimTools, trimPlanes, sceneRef])
 
   // ---- the sketches on the part ----------------------------------------------------------
   // Every visible committed sketch, stood up in its plane, with its closed
@@ -682,7 +694,7 @@ export function useReverseWorkspace({
     const wantsElement = (featureOpen && revolveDraft !== null) || featureDraft?.kind === 'hole' || featureDraft?.kind === 'extract'
     reSceneOf(scene).setSketchProfilePick(profileOpen || idle, picked, profileOpen)
     reSceneOf(scene).setSketchLinePick((featureOpen && revolveDraft !== null) || idle)
-    reSceneOf(scene).setCoordinatePlanePick(idle, idle && selection?.kind === 'coordinatePlane' ? selection.axis : null)
+    reSceneOf(scene).setCoordinatePlanePick(idle || trimDraft?.hand !== undefined, idle && selection?.kind === 'coordinatePlane' ? selection.axis : null)
     if (onReverse) {
       scene.setElementPickEnabled(wantsElement || idle || trimDraft !== null)
       scene.setElementHoverLights(wantsElement || idle)
@@ -696,9 +708,13 @@ export function useReverseWorkspace({
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene || !trimOpen) return
-    scene.setElementPickOnly(new Set(measured.filter((e) => isTrimElement(e.fit)).map((e) => e.id)))
+    // By hand, one that cuts already lets the clicks through to the pieces
+    // it lies across.
+    const cutting = (id: number) => trimPlanes !== undefined && (trimPlanes.some((p) => p.kind === 'plane' && p.id === id) || trimTools!.some((t) => t.kind === 'element' && t.id === id))
+    scene.setElementPickOnly(new Set(measured.filter((e) => isTrimElement(e.fit) && !cutting(e.id)).map((e) => e.id)))
     return () => scene.setElementPickOnly(null)
-  }, [trimOpen, measured, sceneRef])
+    // Runs on the listed dependencies only, not on everything it reads.
+  }, [trimOpen, measured, trimPlanes, trimTools, sceneRef])
 
   // The bodies' faces and edges as click targets: what an editor asks for
   // (a fillet its edges, a shell its faces, on the bodies it names), or,
@@ -984,7 +1000,8 @@ export function useReverseWorkspace({
           const replaces = !fd || !('body' in fd) || fd.body === null || fd.kind === 'moveFace' || (fd.kind === 'mirror' && !fd.join) || (fd.kind === 'offsetBody' && fd.keep) ? [] : fd.kind === 'boolean' && fd.tool !== null && !fd.keep ? [fd.body, fd.tool] : [fd.body]
           const cutting = (draft?.op ?? (fd && 'op' in fd ? fd.op : null)) === 'cut'
           // A Move draws its own ghost; the answer is the map's.
-          if (fd?.kind !== 'moveBody') reScene()?.setBodyPreview(answer.mesh, ghostColor(), { replaces, through: replaces.length === 0 && cutting, edges: answer.edges })
+          if (fd?.kind === 'trim' && answer.pieces) reScene()?.setTrimPieces(answer.pieces, ghostColor(), fd.tools.filter((t) => t.kind === 'body').map((t) => t.id))
+          else if (fd?.kind !== 'moveBody') reScene()?.setBodyPreview(answer.mesh, ghostColor(), { replaces, through: replaces.length === 0 && cutting, edges: answer.edges })
           // The prism this ghost is, and the hand's newer one on top of it.
           ghostBase.current = prism
           const wanted = ghostWanted.current
@@ -1123,7 +1140,8 @@ export function useReverseWorkspace({
       return
     }
     if (featureDraft?.kind === 'trim') {
-      reSceneOf(scene).setOpenEdges(previewTrim ? [...previewTrim.openEdges, ...previewTrim.nonManifoldEdges] : [])
+      // By hand, what is open is the edge of what was chosen to stay.
+      reSceneOf(scene).setOpenEdges(previewTrim && !featureDraft.hand ? [...previewTrim.openEdges, ...previewTrim.nonManifoldEdges] : [])
       return
     }
     if (previewWhere && previewWhere.length > 0) {
@@ -1133,7 +1151,7 @@ export function useReverseWorkspace({
     const open: Float32Array[] = []
     for (const b of bodies) {
       const r = results[b.id]
-      if (!bodiesHidden && b.visible && r?.trim && !r.trim.closed) open.push(...r.trim.openEdges, ...r.trim.nonManifoldEdges)
+      if (!bodiesHidden && b.visible && r?.trim && !r.trim.closed && !r.trim.byHand) open.push(...r.trim.openEdges, ...r.trim.nonManifoldEdges)
     }
     for (const r of Object.values(results)) if (r.status === 'failed' && r.where) open.push(...r.where)
     reSceneOf(scene).setOpenEdges(open)

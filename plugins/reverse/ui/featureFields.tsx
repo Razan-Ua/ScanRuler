@@ -166,7 +166,7 @@ export function PreviewLine({ preview, testPrefix }: { preview: PreviewInfo; tes
   const trim = preview.status === 'ok' ? preview.trim : undefined
   const trimIssues = trim && !trim.closed ? trimJoinText(trim) : ''
   return (
-    <p className={'hint' + (preview.status === 'failed' || (trim && !trim.closed) ? ' warn' : '')} data-test={`${testPrefix}-preview`}>
+    <p className={'hint' + (preview.status === 'failed' || (trim && (trim.byHand ? trim.kept === 0 : !trim.closed)) ? ' warn' : '')} data-test={`${testPrefix}-preview`}>
       {preview.status === 'idle' &&
         (testPrefix === 'surface'
           ? 'Click the scan to gather the region; the surface follows.'
@@ -174,6 +174,8 @@ export function PreviewLine({ preview, testPrefix }: { preview: PreviewInfo; tes
             ? 'Click the corners of a patch on the scan; the first again closes it.'
           : testPrefix === 'move-body'
             ? 'Drag an arrow or a ring of the gizmo on the part, or type the distances and angles.'
+            : testPrefix === 'trim'
+              ? 'Pick a surface to cut.'
             : testPrefix === 'import'
               ? 'Choose the STEP file to bring in.'
               : 'Pick a profile to see the body.')}
@@ -183,7 +185,7 @@ export function PreviewLine({ preview, testPrefix }: { preview: PreviewInfo; tes
         </>
       )}
       {testPrefix === 'trim' && <span aria-live="polite" aria-atomic="true">
-        {trim && (trim.closed ? `Closed solid of ${vol} from ${trim.kept} of the ${trim.faces} cut faces.` : `⚠ Not closed. ${trimIssues ? `Red marks ${trimIssues}. ` : ''}${trim.kept} of ${trim.faces} cut faces were kept. Create saves them as a surface body.`)}
+        {trim?.byHand ? (trim.kept === 0 ? '⚠ Every piece is cut away — bring one back.' : `${trim.kept} of ${trim.faces} piece${trim.faces === 1 ? '' : 's'} kept${trim.closed ? `: a closed solid of ${vol}.` : ', a surface body.'}`) : trim && (trim.closed ? `Closed solid of ${vol} from ${trim.kept} of the ${trim.faces} cut faces.` : `⚠ Not closed. ${trimIssues ? `Red marks ${trimIssues}. ` : ''}${trim.kept} of ${trim.faces} cut faces were kept. Create saves them as a surface body.`)}
       </span>}
       {preview.status === 'ok' && preview.surface?.shape && (
         <span data-test="surface-held">

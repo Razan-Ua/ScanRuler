@@ -271,6 +271,7 @@ check(surfacesMade === 8, `the L’s eight faces are fitted as surfaces (${surfa
 await page.waitForFunction(() => document.querySelectorAll('[data-test=body-row]').length === 9 && !window.__re.store.getState().building, { timeout: 120_000 }).catch(() => {})
 await click(page, '[data-test=feature-trim]')
 await page.waitForSelector('[data-test=trim-editor]')
+await click(page, '[data-test=trim-by-scan]')
 check(/8 of 9/.test(await page.$eval('[data-test=trim-count]', (el) => el.textContent)), 'the Trim box opens with every surface body in the set, the solid left out')
 const tolText = await page.$eval('[data-test=trim-tolerance-source]', (el) => el.textContent)
 console.log('tolerance:', await page.$eval('[data-test=trim-tolerance]', (el) => el.value), '·', tolText)
