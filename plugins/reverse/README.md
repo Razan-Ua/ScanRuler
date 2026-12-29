@@ -814,7 +814,8 @@ neighbours. One map at a time: the key and Deviation put each other out,
 and a feature's ghost takes the surface over with its live map while it
 is set up.
 
-**Trim** opens **By hand**, as a CAD's surface trim works. Choose a plane
+**Trim** asks which: **Trim auto** or **Trim manual**; a switch in the box
+changes it later. **Trim manual** works as a CAD's surface trim. Choose a plane
 to cut with, in the box or by a click on it: a coordinate plane, a
 section or a measured plane, moved along by its offset. The plane cuts
 every surface it crosses and leaves nothing of its own, as do the solid
@@ -827,7 +828,7 @@ a solid where it closes, and the surfaces it was cut from are put out of
 view. A piece is remembered by a point on it, so the trim holds when the
 plane or a surface is changed. The scan has no say.
 
-**By the scan**, Trim closes a set of surfaces into the solid. Its set is every
+**Trim auto** closes a set of surfaces into the solid. Its set is every
 surface body to start — the fitted surfaces and the sheets — with the
 solid bodies and the measured planes, cylinders, cones and spheres of the
 Elements list offered beside them; each reaches past the part (a plane

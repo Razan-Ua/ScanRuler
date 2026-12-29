@@ -1178,10 +1178,10 @@ export function FeatureEditor() {
       const mode = (
         <div className="moderow" role="radiogroup" aria-label="Which pieces stay" data-test="trim-mode">
           <button type="button" role="radio" aria-checked={d.hand !== undefined} className={d.hand ? 'on' : undefined} data-test="trim-by-hand" title="Cut the surfaces by a plane and by each other, and click the pieces to take away" onClick={() => re.getState().setTrimByHand(true)}>
-            By hand
+            Manual
           </button>
           <button type="button" role="radio" aria-checked={d.hand === undefined} className={d.hand ? undefined : 'on'} data-test="trim-by-scan" title="Keep the pieces lying on the scan, and close them into a solid" onClick={() => re.getState().setTrimByHand(false)}>
-            By the scan
+            Auto
           </button>
         </div>
       )

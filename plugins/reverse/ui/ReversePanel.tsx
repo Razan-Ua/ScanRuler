@@ -34,6 +34,7 @@ import { PlaybackBar, PlaybackKey } from './Playback'
 import { KeyIcon } from './reIcons'
 import { StepFileKey, trimJoinText } from './featureFields'
 import { PlaneSelect } from './PlaneSelect'
+import { TrimButton } from './TrimButton'
 import { ExtrudeEditor } from './ExtrudeEditor'
 import { ExportMeshButton } from '../../../src/ui/ExportMeshButton'
 import type { MeshFormat } from '../../../src/core/exportMesh'
@@ -392,10 +393,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
               <Icon name="surface" />
               <span>Patch network</span>
             </button>
-            <button data-test="feature-trim" disabled={!fileName || !ready || (!bodies.some((b) => b.surface) && !hasSolidElement)} title="Cut surfaces with a plane and where they cross each other, and click the pieces to take away — or have the scan choose the pieces and close them into a solid" onClick={() => re.getState().startFeature('trim', { hand: { planes: [], away: [] } })}>
-              <Icon name="trim" />
-              <span>Trim</span>
-            </button>
+            <TrimButton disabled={!fileName || !ready || (!bodies.some((b) => b.surface) && !hasSolidElement)} />
             <button data-test="feature-thicken" disabled={!ready || !bodies.some((b) => b.surface)} title="Make a sheet or a fitted surface a solid of a thickness — a freeform thin shell's wall from its one skin, where a shell or an offset of a lofted body will not go" onClick={() => re.getState().startFeature('thicken')}>
               <KeyIcon name="shell" />
               <span>Thicken</span>

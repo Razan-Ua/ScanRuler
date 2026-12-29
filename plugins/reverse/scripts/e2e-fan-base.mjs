@@ -145,8 +145,8 @@ await page.screenshot({ path: shotPath('fan-base-surfaces.png') })
 
 // ---- trimmed into a solid ----------------------------------------------------------------
 await click(page, '[data-test=feature-trim]')
+await click(page, '[data-test=feature-trim-auto]')
 await page.waitForSelector('[data-test=trim-editor]')
-await click(page, '[data-test=trim-by-scan]')
 check(/8 of 8/.test(await page.$eval('[data-test=trim-count]', (el) => el.textContent)), 'the Trim box opens with the eight surfaces in the set')
 await page.waitForFunction(() => /Closed|Not closed|⚠/.test(document.querySelector('[data-test=trim-preview]')?.textContent ?? ''), { timeout: 180_000 }).catch(() => {})
 const trimText = await page.$eval('[data-test=trim-preview]', (el) => el.textContent)

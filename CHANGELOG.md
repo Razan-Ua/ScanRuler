@@ -18,13 +18,13 @@ saves carry the same number as `appVersion`. How a release is cut is in
   give Expand by enough to reach through.
   Scraps of a neighbouring face caught in the marking are left out.
 
-- **Trim by hand** (2026-12-29).
-  Reverse engineer's Trim now lets you choose what goes. Pick a plane to
+- **Trim manual** (2026-12-29).
+  Reverse engineer's Trim now asks which trim you want. With Trim manual
+  you choose what goes. Pick a plane to
   cut with, and the surfaces it crosses are cut there, as they are
   wherever they cross each other. Point at a piece and it turns red;
   click it and it is cut away, or click again to bring it back. The trim
-  that keeps the pieces lying on the scan is still there, under By the
-  scan.
+  that keeps the pieces lying on the scan is Trim auto.
 
 ## 0.15.12 — 2026-12-29
 
