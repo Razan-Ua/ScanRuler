@@ -31,6 +31,7 @@ import { datumTraces } from './datums'
 import { projectEdge, projectSketchEntity, retake, retakeMoved } from './project'
 import { findRegions, lostPicks, matchRegions, type Region, regionsByPick, samePick } from './regions'
 import { solveSketch } from './solver'
+import { fitUnrolled, missesPoints } from './surfaceUnroll'
 import { carriedHeight, fitSurfaceReported, GRID_AREA_SLACK, GRID_RETRIES, gridArea, gridOf, meshTriangles, reachingGridOf, reachOver, StraysRefusal, type SurfaceFitResult } from './surfaceFit'
 import { fieldAt, type NearScan, offPastRegion, PAST_REGION_MM, pastRegion, regionOutline } from './surfaceRegion'
 import { constrainCylinder, constrainPlane, cylinderPatch, planePatch, type ConstrainRef } from './autoConstrain'
@@ -743,7 +744,26 @@ export class Builder {
       xyz[i * 3 + 2] = scan[v * 3 + 2]
     }
     if (step.shape === 'plane' || step.shape === 'cylinder') return this.primitiveSurface(step, xyz)
-    const { fit, worst, dropped, strays } = fitSurfaceReported(xyz, step.fit, step.facing)
+    let reported: ReturnType<typeof fitSurfaceReported> | null = null
+    let refusal: unknown = null
+    try {
+      reported = fitSurfaceReported(xyz, step.fit, step.facing)
+    } catch (e) {
+      if (!(e instanceof StraysRefusal)) throw e
+      refusal = e
+    }
+    // A region that bends round is fitted unrolled where that holds it:
+    // over a plane its fit runs away, or lies flat through the bend, far
+    // off its points. A height direction asked for is kept to. The sheet
+    // carries no `fit`: what reads one reads it over a plane.
+    const unrolled = !step.fit.normal && (!reported || missesPoints(reported.fit, step.fit)) ? fitUnrolled(xyz, step.fit) : null
+    if (unrolled && (!reported || unrolled.flat.rms < 0.5 * reported.fit.rms)) {
+      const { flat, worst, dropped, strays } = unrolled
+      const face = this.faceThrough(flat, unrolled.grid)
+      return { face, report: { rms: flat.rms, max: flat.max, net: flat.net, points: region.length, worst, ...(step.fit.robust ? { dropped } : {}), ...(strays ? { strays } : {}) } }
+    }
+    if (!reported) throw refusal
+    const { fit, worst, dropped, strays } = reported
     const face = this.faceThrough(fit)
     const past = this.pastRegionOf(fit)
     return { face, report: { rms: fit.rms, max: fit.max, net: fit.net, points: region.length, worst, ...(step.fit.robust ? { dropped } : {}), ...(strays ? { strays } : {}), ...(past ? { pastRegion: past } : {}) }, fit }
@@ -778,13 +798,14 @@ export class Builder {
    *  meshes it: that it follows the fit — its area within GRID_AREA_SLACK
    *  of the grid's, a denser grid tried when not (surfaceFit
    *  GRID_RETRIES) — and that it meshes to no more than SURFACE_TRIANGLES
-   *  at the finest chord it is meshed to. */
-  private faceThrough(fit: SurfaceFitResult): Shape {
+   *  at the finest chord it is meshed to. `sample` gives the grid where it
+   *  is not the fit's own: an unrolled fit's, bent back. */
+  private faceThrough(fit: SurfaceFitResult, sample = (perSpan?: number) => gridOf(fit, perSpan)): Shape {
     const k = this.kernel
     let area = 0
     let off = 0
     for (const perSpan of [undefined, ...GRID_RETRIES]) {
-      const grid = gridOf(fit, perSpan)
+      const grid = sample(perSpan)
       const face = k.surfaceThrough(grid.points, grid.rows, grid.cols)
       area = gridArea(grid)
       off = k.surfaceArea(face) / area

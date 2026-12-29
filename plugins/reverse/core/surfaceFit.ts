@@ -781,8 +781,18 @@ const SPREAD_POINTS = 5000
  *  run away from them. Not the most: a plane through a rim's or a thin
  *  strip's points turns any way, 89° on a region that fits at 0.06 mm. */
 export function normalSpread(xyz: ArrayLike<number>, normal: Vec3): { p95: number } {
+  const len = Math.hypot(normal[0], normal[1], normal[2]) || 1
+  const angles = pointNormals(xyz).map((m) => (Math.acos(Math.min(1, Math.abs(m[0] * normal[0] + m[1] * normal[1] + m[2] * normal[2]) / len)) * 180) / Math.PI)
+  if (angles.length === 0) return { p95: 0 }
+  angles.sort((a, b) => a - b)
+  return { p95: angles[Math.min(angles.length - 1, Math.floor(0.95 * angles.length))] }
+}
+
+/** The normals normalSpread reads, at up to SPREAD_POINTS of the points:
+ *  unit, either way round. */
+export function pointNormals(xyz: ArrayLike<number>): Vec3[] {
   const n = Math.floor(xyz.length / 3)
-  if (n < 4) return { p95: 0 }
+  if (n < 4) return []
   // The points' spacing, from the area of the two longer sides of their box.
   const lo = [Infinity, Infinity, Infinity]
   const hi = [-Infinity, -Infinity, -Infinity]
@@ -800,9 +810,8 @@ export function normalSpread(xyz: ArrayLike<number>, normal: Vec3): { p95: numbe
     if (list) list.push(i)
     else cells.set(k, [i])
   }
-  const len = Math.hypot(normal[0], normal[1], normal[2]) || 1
   const step = Math.max(1, Math.ceil(n / SPREAD_POINTS))
-  const angles: number[] = []
+  const normals: Vec3[] = []
   const c = new Float64Array(9)
   for (let i = 0; i < n; i += step) {
     const px = xyz[i * 3], py = xyz[i * 3 + 1], pz = xyz[i * 3 + 2]
@@ -834,13 +843,9 @@ export function normalSpread(xyz: ArrayLike<number>, normal: Vec3): { p95: numbe
     c[3] = c[1]
     c[6] = c[2]
     c[7] = c[5]
-    const m = symmetricEigen3(c).vectors[0]
-    const cos = Math.abs(m[0] * normal[0] + m[1] * normal[1] + m[2] * normal[2]) / len
-    angles.push((Math.acos(Math.min(1, cos)) * 180) / Math.PI)
+    normals.push(symmetricEigen3(c).vectors[0])
   }
-  if (angles.length === 0) return { p95: 0 }
-  angles.sort((a, b) => a - b)
-  return { p95: angles[Math.min(angles.length - 1, Math.floor(0.95 * angles.length))] }
+  return normals
 }
 
 /**

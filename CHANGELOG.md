@@ -5,6 +5,18 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **Fit surface follows a long bend** (2026-12-29).
+  A marking that curves round a long way, such as the whole side of a
+  handle, used to be refused with "The surface runs away from its
+  points", or came out flat and far off the scan, and had to be fitted
+  in small pieces. It now comes out as one
+  smooth surface along the bend. A region that curves strongly both
+  ways, such as most of a ball, is still refused. A surface made this
+  way is not carried on past its own edges when it splits a body, so
+  give Expand by enough to reach through.
+
 ## 0.15.12 — 2026-12-29
 
 - **Smart, a new way to mark surface** (2026-12-25).
