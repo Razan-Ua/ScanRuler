@@ -39,7 +39,7 @@ export const DEFAULT_SURFACE_FIT: SurfaceFitParams = { net: null, degree: 3, exp
 /** How many grid samples per net span go to the kernel. Three per span
  *  puts the grid well inside what a cubic through it can carry without
  *  wobbling between the samples. */
-const GRID_PER_SPAN = 3
+export const GRID_PER_SPAN = 3
 /** The denser grids tried when the kernel's surface through the first
  *  does not follow it. The kernel approximates the grid, up to degree 8,
  *  and on some grids that comes back swinging between the samples: the
