@@ -41,6 +41,7 @@ import { faceLoops, type LoopSummary, loopSummary } from './stepLoops'
 import { threadTracked } from './kernelThread'
 import { type Thickened, thickenSheet, type ThickenWay } from './kernelThicken'
 import { type LoftFold, loftFold, type LoftFoldOptions } from './loftFold'
+import type { SplineNet } from './surfaceUnroll'
 export { arcPiece, loopMiddle, piecePoints, rectangleLoop } from './loops'
 export { composeHistory } from './kernelMath'
 export { type FaceHistory, type KernelBounds, type KernelMesh, type LoopPiece, type Profile, type RawEdge, type RawFace, type Shape, type StepLabel, type StepPart, type Tracked, type WasmSource } from './kernelTypes'
@@ -602,6 +603,29 @@ export class ReKernel {
       const face = this.occt.bsplineSurface(grid, rows, cols)
       if (this.occt.isNull(face)) throw new KernelError('the surface could not be made through the grid.')
       return face as Shape
+    })
+  }
+
+  /** A face on the cubic B-spline surface with these poles and clamped
+   *  knots, as they are: nothing is approximated. */
+  splineSurface(net: SplineNet): Shape {
+    return run('Making the surface', () => {
+      const { poles, rows, cols } = net
+      const pole = (r: number, c: number) => xyz([0, 1, 2].map((k) => poles[(r * cols + c) * 3 + k]) as Vec3)
+      // Clamped, single inside: each end four times, the rest once.
+      const inner = (knots: Float64Array) => Array.from(knots.subarray(3, knots.length - 3))
+      const times = (knots: number[]) => knots.map((_, i) => (i === 0 || i === knots.length - 1 ? 4 : 1))
+      const knotsU = inner(net.knotsU)
+      const knotsV = inner(net.knotsV)
+      return this.occt.nurbsSurface({
+        degreeU: 3,
+        degreeV: 3,
+        poles: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => pole(r, c))),
+        knotsU,
+        knotsV,
+        multiplicitiesU: times(knotsU),
+        multiplicitiesV: times(knotsV),
+      }) as Shape
     })
   }
 

@@ -31,7 +31,7 @@ import { datumTraces } from './datums'
 import { projectEdge, projectSketchEntity, retake, retakeMoved } from './project'
 import { findRegions, lostPicks, matchRegions, type Region, regionsByPick, samePick } from './regions'
 import { solveSketch } from './solver'
-import { fitUnrolled, missesPoints } from './surfaceUnroll'
+import { fitUnrolled, missesPoints, type UnrolledFit } from './surfaceUnroll'
 import { carriedHeight, fitSurfaceReported, GRID_AREA_SLACK, GRID_RETRIES, gridArea, gridOf, meshTriangles, reachingGridOf, reachOver, StraysRefusal, type SurfaceFitResult } from './surfaceFit'
 import { fieldAt, type NearScan, offPastRegion, PAST_REGION_MM, pastRegion, regionOutline } from './surfaceRegion'
 import { constrainCylinder, constrainPlane, cylinderPatch, planePatch, type ConstrainRef } from './autoConstrain'
@@ -759,8 +759,8 @@ export class Builder {
     const unrolled = !step.fit.normal && (!reported || missesPoints(reported.fit, step.fit)) ? fitUnrolled(xyz, step.fit) : null
     if (unrolled && (!reported || unrolled.flat.rms < 0.5 * reported.fit.rms)) {
       const { flat, worst, dropped, strays } = unrolled
-      const face = this.faceThrough(flat, unrolled.grid)
-      return { face, report: { rms: flat.rms, max: flat.max, net: flat.net, points: region.length, worst, ...(step.fit.robust ? { dropped } : {}), ...(strays ? { strays } : {}) } }
+      const face = this.faceUnrolled(unrolled)
+      return { face, report: { rms: flat.rms, max: flat.max, net: flat.net, points: region.length, worst, ...(step.fit.robust || dropped > 0 ? { dropped } : {}), ...(strays ? { strays } : {}) } }
     }
     if (!reported) throw refusal
     const { fit, worst, dropped, strays } = reported
@@ -798,37 +798,55 @@ export class Builder {
    *  meshes it: that it follows the fit — its area within GRID_AREA_SLACK
    *  of the grid's, a denser grid tried when not (surfaceFit
    *  GRID_RETRIES) — and that it meshes to no more than SURFACE_TRIANGLES
-   *  at the finest chord it is meshed to. `sample` gives the grid where it
-   *  is not the fit's own: an unrolled fit's, bent back. */
-  private faceThrough(fit: SurfaceFitResult, sample = (perSpan?: number) => gridOf(fit, perSpan)): Shape {
+   *  at the finest chord it is meshed to. */
+  private faceThrough(fit: SurfaceFitResult): Shape {
     const k = this.kernel
     let area = 0
     let off = 0
     for (const perSpan of [undefined, ...GRID_RETRIES]) {
-      const grid = sample(perSpan)
+      const grid = gridOf(fit, perSpan)
       const face = k.surfaceThrough(grid.points, grid.rows, grid.cols)
       area = gridArea(grid)
       off = k.surfaceArea(face) / area
       if (!(off > GRID_AREA_SLACK)) {
-        const min = [Infinity, Infinity, Infinity]
-        const max = [-Infinity, -Infinity, -Infinity]
-        grid.points.forEach((x, i) => {
-          min[i % 3] = Math.min(min[i % 3], x)
-          max[i % 3] = Math.max(max[i % 3], x)
-        })
-        const chord = meshDeflection(Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]))
-        const triangles = meshTriangles(fit, chord)
-        if (triangles > SURFACE_TRIANGLES) {
-          k.release(face)
-          // units-ok: build message, also the agent's answer
-          throw new Error(`The surface would mesh to about ${Math.round(triangles / 1000)} k triangles at its ${chord} mm chord, more than ${SURFACE_TRIANGLES / 1000} k — it bends too often for its size. Fit a coarser net, or smooth it more.`)
-        }
+        this.refuseDense(fit, grid.points, face)
         return face
       }
       k.release(face)
     }
     // units-ok: build message, also the agent's answer.
     throw new Error(`The kernel's surface through the fit does not follow it: ${off > 100 ? `${Math.round(off)} times` : `${Math.round((off - 1) * 100)} % more than`} the fit's ${Math.round(area)} mm² of area, at every grid it was given. Fit another net, or keep the region to one surface.`)
+  }
+
+  /** The kernel's face on an unrolled fit bent back, checked the same. */
+  private faceUnrolled({ flat, grid, net }: UnrolledFit): Shape {
+    const k = this.kernel
+    const face = k.splineSurface(net)
+    const off = k.surfaceArea(face) / gridArea(grid)
+    if (off > GRID_AREA_SLACK) {
+      k.release(face)
+      throw new Error(`The surface through the bend swings between its samples: ${Math.round((off - 1) * 100)} % more area than they have. Fit a coarser net, or smooth it more.`)
+    }
+    this.refuseDense(flat, grid.points, face)
+    return face
+  }
+
+  /** Refuses a fitted face, and releases it, that would mesh to more than
+   *  SURFACE_TRIANGLES at the finest chord it is meshed to; `points` lie
+   *  on it, for its size. */
+  private refuseDense(fit: SurfaceFitResult, points: Float64Array, face: Shape): void {
+    const min = [Infinity, Infinity, Infinity]
+    const max = [-Infinity, -Infinity, -Infinity]
+    points.forEach((x, i) => {
+      min[i % 3] = Math.min(min[i % 3], x)
+      max[i % 3] = Math.max(max[i % 3], x)
+    })
+    const chord = meshDeflection(Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]))
+    const triangles = meshTriangles(fit, chord)
+    if (triangles <= SURFACE_TRIANGLES) return
+    this.kernel.release(face)
+    // units-ok: build message, also the agent's answer
+    throw new Error(`The surface would mesh to about ${Math.round(triangles / 1000)} k triangles at its ${chord} mm chord, more than ${SURFACE_TRIANGLES / 1000} k — it bends too often for its size. Fit a coarser net, or smooth it more.`)
   }
 
   /** A plane or a cylinder through the region, held to the references

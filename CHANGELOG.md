@@ -16,6 +16,7 @@ saves carry the same number as `appVersion`. How a release is cut is in
   ways, such as most of a ball, is still refused. A surface made this
   way is not carried on past its own edges when it splits a body, so
   give Expand by enough to reach through.
+  Scraps of a neighbouring face caught in the marking are left out.
 
 ## 0.15.12 — 2026-12-29
 

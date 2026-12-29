@@ -71,14 +71,14 @@ describe('a surface through a region that bends round', () => {
       expect(un).not.toBeNull()
       expect(un!.flat.rms).toBeLessThan(0.05)
       // The surface as sampled passes by the handle's true side everywhere.
-      const g = un!.grid(16).points
+      const g = un!.grid.points
       let worst = 0
       for (const t of truth) {
         let best = Infinity
         for (let i = 0; i < g.length; i += 3) best = Math.min(best, Math.hypot(g[i] - t[0], g[i + 1] - t[1], g[i + 2] - t[2]))
         worst = Math.max(worst, best)
       }
-      expect(worst).toBeLessThan(0.45)
+      expect(worst).toBeLessThan(1.6)
       const { result, body } = await fitted(xyz)
       expect(result.message).toBeUndefined()
       expect(result.status).toBe('ok')
@@ -93,6 +93,39 @@ describe('a surface through a region that bends round', () => {
       }
     })
   }
+
+  it('leaves out scraps of other faces marked beside it, at any margin', async () => {
+    // As Smart marks a scanned handle: a click takes a scrap of the end
+    // face with the wall, and one of the wall behind it.
+    const { xyz } = handle(100)
+    const n = xyz.length / 3
+    const wall: number[] = [...xyz]
+    const line: Vec3[] = [[0, 0, 0], [0, 0, 0]]
+    // The end's frame, read off the last two stretches.
+    const mean = (from: number, to: number) => [0, 1, 2].map((k) => {
+      let sum = 0
+      for (let i = from; i < to; i++) sum += xyz[i * 3 + k]
+      return sum / (to - from)
+    }) as Vec3
+    line[0] = mean(n - 120, n - 80)
+    line[1] = mean(n - 24, n)
+    const d = line[1].map((x, k) => x - line[0][k])
+    const len = Math.hypot(...d)
+    const speck = (along: number, step: Vec3) => {
+      for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) wall.push(...line[1].map((x, k) => x + (d[k] / len) * along + step[k] * (4 + a * 0.4) + (k === 2 ? b * 0.4 : 0)))
+    }
+    speck(3, [0, 1, 0])
+    speck(-25, [0, 1.5, 0])
+    const points = Float64Array.from(wall)
+    for (const expandPct of [0, 5, 35]) {
+      const un = fitUnrolled(points, { ...DEFAULT_SURFACE_FIT, expandPct })
+      expect(un).not.toBeNull()
+      expect(un!.flat.rms).toBeLessThan(0.15)
+      const { result, body } = await fitted(points, { expandPct })
+      expect(result.message).toBeUndefined()
+      expect(body.faces).toBe(1)
+    }
+  })
 
   it('is not laid flat through the bend where the fit over a plane does not run away', async () => {
     // A whole marking of a longer bend, no gap in it: the plane's fit came
