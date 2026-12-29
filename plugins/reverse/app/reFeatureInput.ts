@@ -159,6 +159,15 @@ function boxFields(s: ReverseSession, kind: FeatureDraftKind, input: Json, box: 
       }
       if (has('thickness')) Object.assign(out, { thickness: input.thickness, thicknessFrom: 'typed' })
       break
+    case 'extend':
+      if (!bodyOf().surface) invalid(`${bodyOf().name} is a solid: only a surface is extended by its edges. moveFace carries a solid's side on.`)
+      if (has('edges')) {
+        const picks = input.edges as EdgePickIn[]
+        out.edges = edgesPicked(s, bodyOf(), picks, 'bevel')
+        if (picks.length > 0 && (out.edges as unknown[]).length === 0) throw new CommandError('not_found', `None of the ${picks.length} edge picks names an edge of ${bodyOf().name}.`)
+      }
+      if (has('distance')) out.distance = input.distance
+      break
     case 'fillet':
     case 'chamfer':
       if (has('edges')) {
@@ -556,6 +565,7 @@ function setDraftExpr(path: string, expr: string | null): void {
 const KEPT_QUERIES: Partial<Record<FeatureDraftKind, { field: 'edges' | 'faces'; kept: 'edgesWhere' | 'facesWhere' }>> = {
   fillet: { field: 'edges', kept: 'edgesWhere' },
   chamfer: { field: 'edges', kept: 'edgesWhere' },
+  extend: { field: 'edges', kept: 'edgesWhere' },
   shell: { field: 'faces', kept: 'facesWhere' },
   draft: { field: 'faces', kept: 'facesWhere' },
   moveFace: { field: 'faces', kept: 'facesWhere' },

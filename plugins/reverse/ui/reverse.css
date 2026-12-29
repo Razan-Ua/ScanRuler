@@ -1410,3 +1410,9 @@
   border: 1px solid currentColor;
   opacity: 0.85;
 }
+
+/* The Sketch key's box, while its plane is being clicked. */
+.sketchpick-keys {
+  display: flex;
+  gap: 6px;
+}

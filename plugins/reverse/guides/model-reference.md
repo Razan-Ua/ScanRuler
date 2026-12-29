@@ -332,6 +332,7 @@ Example: `{ note: 4, reply: "Opened the slot to 8 mm as asked." }`
 | cutPlane | `body`, `plane` | `keep: 1 \| -1` (−1 keeps the side away from the normal) |
 | mirror | `body`, `plane` | `join` (false: the copy a new body beside the source); plane may be `{ kind: "face", face }`. A thread on the body comes out of the other hand, and the row warns: copy a threaded end with a 180° `moveBody` turn instead |
 | fillet | `body`, `edges` | `radius` (or `"fit"`, with `reach`); `{ edge, radius: [r1, r2] }` for a varying round, r1 at the edge's first end; several on a chain vary it along it, equal where they meet; an edge left out blends. `picked.adds` lists the edges the kernel's chain rounds too |
+| extend | `body` (a sheet), `edges` (outer ones), `distance` | carries the sheet on past the edges along its slope there, before a trim it falls short of; two edges meeting in a corner have it filled |
 | chamfer | `body`, `edges`, `distance` (or `"fit"`, even chamfers) | `mode: "equal" \| "twoDistances" \| "distanceAngle"`, `distance2`, `angleDeg`, `flip` |
 | shell | `body`, `thickness` | `faces` (opened) |
 | hole | `body`, `axis` | axis `{ kind: "face", face }`, `{ kind: "point", face, at? }`, `{ kind: "element", id }`; `radius`, `depth` (null: through), `insert` |

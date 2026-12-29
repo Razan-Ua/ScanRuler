@@ -75,7 +75,10 @@ the Move or takes it out.
 1. Load the scan and **align it** in the 3D Measure workspace — a 3-2-1
    alignment onto fitted planes — so the part stands square. The body is
    built in whatever frame the part is in.
-2. Choose the plane to sketch on in the panel's **Sketch on** list: a
+2. Press **Sketch** and click the plane on the part (**On a plane**: a
+   measured plane, a coordinate plane or a flat face of a body), or click
+   three points on the scan or a body for the plane through them
+   (**Through 3 points**). Or choose it in the panel's **Sketch on** list: a
    **section** cut through the part where the profile is (Elements →
    Section), a fitted plane, a coordinate plane (XY, XZ, YZ, at zero, once
    the part is aligned or there is no scan) or a coordinate plane through
@@ -827,6 +830,16 @@ back, where no kept piece lies behind it, and **Bring back last** and
 a solid where it closes, and the surfaces it was cut from are put out of
 view. A piece is remembered by a point on it, so the trim holds when the
 plane or a surface is changed. The scan has no say.
+
+**Extend** carries a surface on where it falls short of the plane or the
+surface that should trim it. Click one of its outer edges, or a corner for
+the edges that meet in it, and pull the arrow or type the distance. From
+each edge a strip runs out straight along the surface's own slope there and
+is sewn on; at a corner between two picked edges the gap is filled. The
+surface keeps its place in the list, so a trim made after takes it as it
+now is. An edge that curves in on itself, a hole's rim, says how far it can
+run before the strip would fold over. The chips by a picked edge or corner
+of a surface offer it too.
 
 **Trim auto** closes a set of surfaces into the solid. Its set is every
 surface body to start — the fitted surfaces and the sheets — with the

@@ -74,7 +74,7 @@ export function FeatureEditor() {
   const describeEdge = describeEdgeIn(len.units)
   const set = (patch: Partial<FeatureDraft>) => re.getState().setFeatureDraft(patch)
   const ready = featureDraftReady(d)
-  const title: Record<FeatureDraftKind, string> = { network: 'Patch network', import: 'Import STEP', moveBody: 'Move body', offsetBody: 'Offset body', draft: 'Draft', moveFace: 'Move face', deleteFace: 'Delete face', shell: 'Shell', fillet: 'Fillet', chamfer: 'Chamfer', hole: 'Hole', thread: 'Thread', extract: 'Extract', cutPlane: 'Cut by plane', mirror: 'Mirror', boolean: 'Combine bodies', sheet: 'Sheet', split: 'Split', loft: 'Loft', sweep: 'Sweep', thicken: 'Thicken', pattern: 'Pattern', surface: 'Fit surface', trim: 'Trim' }
+  const title: Record<FeatureDraftKind, string> = { network: 'Patch network', import: 'Import STEP', moveBody: 'Move body', offsetBody: 'Offset body', draft: 'Draft', moveFace: 'Move face', deleteFace: 'Delete face', shell: 'Shell', fillet: 'Fillet', chamfer: 'Chamfer', hole: 'Hole', thread: 'Thread', extract: 'Extract', cutPlane: 'Cut by plane', mirror: 'Mirror', boolean: 'Combine bodies', sheet: 'Sheet', split: 'Split', loft: 'Loft', sweep: 'Sweep', thicken: 'Thicken', pattern: 'Pattern', surface: 'Fit surface', trim: 'Trim', extend: 'Extend surface' }
   const sketches = features.filter((f): f is SketchFeature => f.kind === 'sketch')
   const testKind = d.kind === 'cutPlane' ? 'cut-plane' : d.kind === 'moveFace' ? 'move-face' : d.kind === 'deleteFace' ? 'delete-face' : d.kind === 'offsetBody' ? 'offset-body' : d.kind === 'moveBody' ? 'move-body' : d.kind
   const bodySelect = (value: number | null, onChange: (id: number | null) => void, label = 'Body', testId = `${testKind}-body`) => (
@@ -145,6 +145,26 @@ export function FeatureEditor() {
           <p className="hint" data-test="shell-source">
             {d.thicknessFrom === 'map' ? 'The wall is the Thickness map’s mean over the part.' : d.thicknessFrom === 'default' ? `No Thickness map measured — ${mm(DEFAULT_WALL_MM)} to start; measure the part in Wall thickness for its own.` : 'Wall as typed.'}
           </p>
+        </>
+      )
+      break
+    case 'extend':
+      fields = (
+        <>
+          <label className="field">
+            <span>Surface</span>
+            <select data-test="extend-body" value={d.body ?? ''} onChange={(e) => set({ body: e.target.value === '' ? null : Number(e.target.value), edges: [] })}>
+              {bodies.filter((b) => b.surface).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="hint" data-test="extend-count">
+            {d.edges.length === 0 ? 'Click an outer edge of the surface, or a corner for the edges that meet in it. Then pull the arrow.' : `${d.edges.length} edge${d.edges.length === 1 ? '' : 's'} picked. Pull the arrow, or type the distance. Click an edge again to let it go.`}
+          </p>
+          <Num label="Distance" testId="extend-distance" slot="distance" value={d.distance} nominal="length" onCommit={(v) => set({ distance: Math.abs(v) })} hint="How far the surface runs on past the edges, straight along its own slope there." />
         </>
       )
       break

@@ -39,6 +39,7 @@ import { narrowFaces, nearestEdges, nearestFaces, type OddEdge, oddEdges, type O
 import { type CutPiece, cutPieces, type PointReading, probePoints, probeRay, type RayHit } from './kernelProbe'
 import { faceLoops, type LoopSummary, loopSummary } from './stepLoops'
 import { threadTracked } from './kernelThread'
+import { extensionFaces } from './kernelExtend'
 import { type Thickened, thickenSheet, type ThickenWay } from './kernelThicken'
 import { type LoftFold, loftFold, type LoftFoldOptions } from './loftFold'
 import type { SplineNet } from './surfaceUnroll'
@@ -187,6 +188,9 @@ const CONICS = new Set(['hyperbola', 'parabola', 'ellipse'])
 
 /** Under this a part's free edge read back is a hair a curve's end left
  *  off its corner (exportStepMended), mm. */
+/** What an extension's strips are sewn to their sheet within, mm: well over
+ *  how near they are made to its edge (kernelExtend.ts EDGE_MM). */
+const EXTEND_SEW_MM = 5e-3
 const SHORT_FREE_MM = 0.01
 /** How far a curve's end may lie off its corner and be moved onto it, mm
  *  (snapCurveEnds). */
@@ -992,6 +996,27 @@ export class ReKernel {
         o.release(compound)
       }
     })
+  }
+
+  /** A sheet carried on past these of its outer edges, by hash, straight
+   *  along its own slope there — see extensionFaces (kernelExtend.ts). */
+  extendSheet(sheet: Shape, edges: readonly number[], distance: number): { shape: Shape; pieces: number } {
+    const strips = run('Extending the surface', () =>
+      extensionFaces(this.occt, sheet, edges, distance, (corners) => {
+        const sides = corners.map((c, i) => this.occt.makeLineEdge(xyz(c), xyz(corners[(i + 1) % corners.length])))
+        const wire = this.occt.makeWire(sides)
+        try {
+          return this.occt.makeFace(wire) as Shape
+        } finally {
+          for (const s of [wire, ...sides]) this.occt.release(s)
+        }
+      }),
+    )
+    try {
+      return this.sewSheet([sheet, ...strips], EXTEND_SEW_MM)
+    } finally {
+      this.release(...strips)
+    }
   }
 
   /** Sheets — faces, shells — sewn into one sheet where they meet edge to

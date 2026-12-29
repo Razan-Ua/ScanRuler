@@ -34,7 +34,7 @@ import {
 } from '../core/sketch'
 import { evaluateParameters, featureReads, nameProblem, renameInParameters, unlinkSlot, usersOf, type ExprMap, type Parameter, type ParameterKind, type ParameterTable } from '../core/parameters'
 import { frameKey, type SectionFrame } from '../../../src/core/section/frame'
-import { type BodyHover, type BodyInfo, type BodyPick, type BodyStyle, type BodyStyles, type ExtrudeDraft, type FeatureDraft, type FeatureDraftKind, type FeatureSnapshot, type ImagePickMode, type KernelStatus, type MapReport, type Playback, type PreviewInfo, type ReSelection, type RevolveDraft, selectionItems, selectionOf, type SketchDraft, type SketchTool, type ViewHint } from './reTypes'
+import { type BodyHover, type BodyInfo, type BodyPick, type BodyStyle, type BodyStyles, type ExtrudeDraft, type FeatureDraft, type FeatureDraftKind, type FeatureSnapshot, type ImagePickMode, type KernelStatus, type MapReport, type Playback, type PreviewInfo, type ReSelection, type RevolveDraft, selectionItems, selectionOf, type SketchDraft, type SketchPick, type SketchTool, type ViewHint } from './reTypes'
 import { reEditorOpen, withKeyParameter } from './reDrafts'
 import { CLOSE_OTHERS, followParameters, keyParameterPaths, nameBodies, remember, restored, snapshotOf, unlinkSlots } from './reFeatureHelpers'
 import { featureSlice } from './reFeatureSlice'
@@ -297,6 +297,15 @@ export interface ReState {
    *  plane, a coordinate plane — wherever it stands now: the panel's Sketch
    *  on list and a plane's chip both. False when the plane is gone. */
   startSketchOn: (plane: PlaneRef) => boolean
+  /** A sketch whose plane is clicked on the part, being asked for. */
+  sketchPick: SketchPick | null
+  startSketchPick: (how: SketchPick['how']) => void
+  cancelSketchPick: () => void
+  /** One more of the three points, `toward` the way to the viewer: the
+   *  sketch faces that way. The third starts it. What to say of it, in
+   *  words. */
+  addSketchPoint: (point: Vec3, toward: Vec3) => string
+  undoSketchPoint: () => void
   /** Pieces projected into the sketch being drawn — the Project tool's
    *  click on a body's edge or another sketch's piece. */
   projectInto: (entities: readonly EntityInput[]) => void

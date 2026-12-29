@@ -44,7 +44,7 @@ import { distToSegment2 } from '../../../src/core/flat/vec2'
 
 /** What is armed: the faces or the edges an editor asks for, or — with no
  *  editor open — everything there is to select: faces, edges and corners. */
-export type BodyPickMode = 'faces' | 'edges' | 'all'
+export type BodyPickMode = 'faces' | 'edges' | 'edgesAndCorners' | 'corners' | 'all'
 
 export interface BodyTopology {
   faces: FaceInfo[]
@@ -433,6 +433,14 @@ export class BodyPicks {
     return this.entries.get(bodyId)?.faceByHash.get(hash) ?? null
   }
 
+  private takesEdges(): boolean {
+    return this.mode === 'edges' || this.mode === 'edgesAndCorners' || this.mode === 'all'
+  }
+
+  private takesCorners(): boolean {
+    return this.mode === 'edgesAndCorners' || this.mode === 'corners' || this.mode === 'all'
+  }
+
   pickMode(): BodyPickMode | null {
     return this.mode
   }
@@ -506,7 +514,7 @@ export class BodyPicks {
   /** The edge under a client point, within a few pixels on screen, if edges
    *  are armed. */
   edgeAt(clientX: number, clientY: number): BodyEdgeHit | null {
-    if (this.mode !== 'edges' && this.mode !== 'all') return null
+    if (!this.takesEdges()) return null
     const toScreen = this.screenProjection()
     const near = this.edgesNear(clientX, clientY, toScreen)
     if (!this.ctx.bodiesSolid()) return near[0]?.hit ?? null
@@ -577,7 +585,7 @@ export class BodyPicks {
   /** The corner under a client point, within reach on screen, with nothing
    *  armed but the selection — a corner is read, never asked for. */
   vertexAt(clientX: number, clientY: number): BodyVertexHit | null {
-    if (this.mode !== 'all') return null
+    if (!this.takesCorners()) return null
     return this.cornerAt(clientX, clientY)
   }
 
@@ -623,10 +631,10 @@ export class BodyPicks {
       const hidden = few.map((n) => this.hidden(at(n), toScreen))
       return [...few.filter((_, i) => !hidden[i]), ...few.filter((_, i) => hidden[i])]
     }
-    if (this.mode === 'all') {
+    if (this.takesCorners()) {
       for (const n of seenFirst(this.cornersNear(clientX, clientY, toScreen), (n) => new THREE.Vector3(...n.hit.point))) out.push({ kind: 'vertex', hit: n.hit })
     }
-    if (this.mode === 'edges' || this.mode === 'all') {
+    if (this.takesEdges()) {
       for (const n of seenFirst(this.edgesNear(clientX, clientY, toScreen), (n) => n.at)) out.push({ kind: 'edge', hit: n.hit })
     }
     for (const hit of this.facesAlong(clientX, clientY)) out.push({ kind: 'face', hit })
@@ -658,7 +666,7 @@ export class BodyPicks {
     const bottom = Math.max(y0, y1)
     const inside = (p: [number, number]) => p[0] >= left && p[0] <= right && p[1] >= top && p[1] <= bottom
     const toScreen = this.screenProjection()
-    const wantEdges = this.mode === 'edges' || this.mode === 'all'
+    const wantEdges = this.takesEdges()
     const wantFaces = this.mode === 'faces' || this.mode === 'all'
     for (const e of this.entries.values()) {
       if (!this.playing(e.id)) continue
@@ -850,7 +858,7 @@ export class BodyPicks {
 
   /** The edges at rest as wide as the line width and what is armed say. */
   private sizeRestLines(): void {
-    const width = (this.mode === 'edges' || this.mode === 'all' ? EDGE_WIDTH_ARMED_PX : EDGE_WIDTH_PX) * this.lineScale
+    const width = (this.takesEdges() ? EDGE_WIDTH_ARMED_PX : EDGE_WIDTH_PX) * this.lineScale
     if (this.edgeMaterial) this.edgeMaterial.linewidth = width
     if (this.dimmedMaterial) this.dimmedMaterial.linewidth = width
   }

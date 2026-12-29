@@ -91,9 +91,13 @@ export function selectionOf(items: PickedItem[], at: { x: number; y: number }): 
  *  edges, of the bodies named (null: all of them). Null with no editor
  *  asking — the faces are then click targets for a selection. */
 export interface BodyPick {
-  mode: 'faces' | 'edges'
+  mode: 'faces' | 'edges' | 'edgesAndCorners'
   bodies: number[] | null
 }
+
+/** What the next clicks on the part say a sketch goes on: a plane or a flat
+ *  face, or three points a plane is put through. */
+export type SketchPick = { how: 'plane' } | { how: 'points'; points: Vec3[] }
 
 /** The feature list as it stood before a change — what Ctrl+Z goes back
  *  to. The names' counters travel with it, so a redone feature is the
@@ -390,6 +394,8 @@ export type FeatureDraft = { exprs?: ExprMap } & (
   /** `distance2` and `angleDeg` stand while their mode is not chosen, for
    *  the box to come back to — ChamferFeature keeps the one in use. */
   | { kind: 'chamfer'; featureId?: number; name?: string; body: number | null; edges: DraftEdge[]; distance: number; chain: boolean; skipFailing?: boolean; mode: ChamferMode; distance2: number; angleDeg: number; flip: boolean }
+  /** Outer edges of a sheet, carried on by one distance. */
+  | { kind: 'extend'; featureId?: number; name?: string; body: number | null; edges: DraftEdge[]; distance: number }
   /** `insert`: the heat-set insert the hole is sized for, or null. */
   | { kind: 'hole'; featureId?: number; name?: string; body: number | null; axis: HoleAxis | null; radius: number; depth: number | null; insert?: string | null }
   /** A thread on a round face: the face clicked — a boss or a bore, which

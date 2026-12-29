@@ -54,6 +54,9 @@ function withVarying(d: Extract<FeatureDraft, { kind: 'fillet' }>, varying: read
 type StoreSet = StoreApi<ReState>['setState']
 type StoreGet = StoreApi<ReState>['getState']
 
+/** How far a surface is carried on to begin with, mm: enough to see. */
+const DEFAULT_EXTEND_MM = 5
+
 export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featureDraft' | 'startFeature' | 'editFeature' | 'setFeatureDraft' | 'setTrimTools' | 'setTrimByHand' | 'addTrimPlane' | 'toggleTrimPiece' | 'cancelFeature' | 'commitFeature' | 'addToRegion' | 'setRegion' | 'toggleDraftFace' | 'addDraftEdges' | 'addDraftFaces' | 'toggleDraftEdge' | 'clearDraftPicks' | 'setMoveBodies' | 'editNetwork'> => ({
 
   featureDraft: null,
@@ -74,6 +77,9 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
           break
         case 'chamfer':
           draft = { kind, body, edges: [], distance: DEFAULT_FILLET_MM, chain: true, mode: 'equal', distance2: DEFAULT_FILLET_MM, angleDeg: 45, flip: false }
+          break
+        case 'extend':
+          draft = { kind, body: s.bodies.filter((b) => b.surface).at(-1)?.id ?? null, edges: [], distance: DEFAULT_EXTEND_MM }
           break
         case 'hole':
           draft = { kind, body, axis: null, radius: 3, depth: null, insert: null }
@@ -190,6 +196,9 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
           break
         case 'chamfer':
           draft = { kind: 'chamfer', ...head, body: f.body, edges: f.edges.map((fp) => unplacedEdge(fp)), distance: f.distance, chain: f.chain, ...(f.skipFailing ? { skipFailing: true } : {}), mode: f.mode ?? 'equal', distance2: f.distance2 ?? f.distance, angleDeg: f.angleDeg ?? 45, flip: f.flip ?? false }
+          break
+        case 'extend':
+          draft = { kind: 'extend', ...head, body: f.body, edges: f.edges.map((fp) => unplacedEdge(fp)), distance: f.distance }
           break
         case 'hole':
           draft = { kind: 'hole', ...head, body: f.body, axis: f.axis, radius: f.radius, depth: f.depth, insert: f.insert ?? null }
@@ -449,7 +458,7 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
   addDraftEdges: (bodyId, added) =>
     set((s) => {
       const d = s.featureDraft
-      if (!d || (d.kind !== 'fillet' && d.kind !== 'chamfer') || added.length === 0) return {}
+      if (!d || (d.kind !== 'fillet' && d.kind !== 'chamfer' && d.kind !== 'extend') || added.length === 0) return {}
       const edges = d.body === bodyId ? d.edges : []
       const varying = d.kind === 'fillet' && d.body === bodyId ? (d.variable ?? []) : []
       const fresh = added.filter((e) => !edges.some((x) => x.hash === e.hash) && !varying.some((v) => v.edge.hash === e.hash))
@@ -472,7 +481,7 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
   toggleDraftEdge: (bodyId, edge) =>
     set((s) => {
       const d = s.featureDraft
-      if (!d || (d.kind !== 'fillet' && d.kind !== 'chamfer')) return {}
+      if (!d || (d.kind !== 'fillet' && d.kind !== 'chamfer' && d.kind !== 'extend')) return {}
       const edges = d.body === bodyId ? d.edges : []
       const has = edges.some((e) => e.hash === edge.hash)
       if (d.kind === 'fillet') {
@@ -493,7 +502,7 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
       const d = s.featureDraft
       if (!d) return {}
       if (d.kind === 'fillet') return { featureDraft: d.mode === 'variable' ? { ...d, variable: undefined } : { ...d, edges: [], estimate: { status: 'idle' } } }
-      if (d.kind === 'chamfer') return { featureDraft: { ...d, edges: [] } }
+      if (d.kind === 'chamfer' || d.kind === 'extend') return { featureDraft: { ...d, edges: [] } }
       if (d.kind === 'shell' || d.kind === 'draft' || d.kind === 'deleteFace') return { featureDraft: { ...d, faces: [] } }
       if (d.kind === 'thread') return { featureDraft: { ...d, face: null, internal: null } }
       if (d.kind === 'moveFace') return { featureDraft: { ...d, faces: [], snap: false, reading: null, lean: false, error: null } }

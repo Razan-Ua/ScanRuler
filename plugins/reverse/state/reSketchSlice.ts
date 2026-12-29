@@ -8,7 +8,7 @@ import type { StoreApi } from 'zustand'
 import type { Vec2 } from '../../../src/core/flat/types'
 import { dot2, len2, perp2, scale2, sub2 } from '../../../src/core/flat/vec2'
 import type { SectionFrame } from '../../../src/core/section/frame'
-import { addScaled, cross, normalize, scale } from '../../../src/core/vec'
+import { addScaled, cross, dot, normalize, scale } from '../../../src/core/vec'
 import { fmtLen } from '../../../src/core/units'
 import { usePrefs } from '../../../src/state/prefsStore'
 import { useStore } from '../../../src/state/store'
@@ -32,7 +32,8 @@ import { fitSplineToPoints, splineScatter } from '../core/sketchSpline'
 import { levelImage, moveImage, scaleImage } from '../core/sketchImage'
 import { snapHold, type SnapHold, snapSketchPoint } from '../core/snap'
 import { measureDimension, type Pull } from '../core/solver'
-import { everyRegion, nameFor, remember } from './reFeatureHelpers'
+import { frameOfPlane, planeThroughPoints } from '../core/planeDefs'
+import { CLOSE_OTHERS, everyRegion, nameFor, remember } from './reFeatureHelpers'
 import { useRePrefs } from './rePrefs'
 import { anchorNear, chainArcStart, chamferDraft, dimensionDone, dimensionPair, dragHandleAt, dropDimension, filletDraft, fitChain, fitChainShared, holdAt, holdDimension, holdSymmetric, isAnchor, MAX_HISTORY, nearestEnds, pieceNear, putDownDimension, seededSketch, settle, splineClosesAt, splineDraft, toolIdle } from './reSketchDraft'
 import type { ReState } from './reStore'
@@ -62,7 +63,29 @@ function rememberFitted(snapshot: Sketch, fitted: SketchDraft['fitted']): Sketch
 /** The angle a plane through an axis is turned to; 0 for any other. */
 const planeAngle = (p: PlaneRef): number => (p.kind === 'radial' ? p.angleDeg : 0)
 
-export const sketchSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'startSketchOn' | 'startSketch' | 'editSketch' | 'projectInto' | 'setSketch' | 'discardSketch' | 'setSketchTool' | 'armRelation' | 'setSketchName' | 'setSketchImage' | 'startImagePick' | 'scaleSketchImage' | 'setSketchOffset' | 'setSketchLevel' | 'setSketchAngle' | 'setSketchTolerance' | 'sketchClick' | 'sketchTangentArc' | 'finishSpline' | 'moveSplinePoint' | 'fitSplinesToSlice' | 'sketchBoxSelect' | 'sketchDragStart' | 'sketchDrag' | 'sketchDragEnd' | 'alignToSelected' | 'autoFit' | 'refitChains' | 'inferAllCorners' | 'closeAll' | 'joinSelected' | 'addRelation' | 'addDimension' | 'dimensionSelection' | 'setDimensionValue' | 'setDimensionForm' | 'setDistanceAxis' | 'finishDimension' | 'removeSelectedConstraint' | 'selectConstraint' | 'deleteSelected' | 'sharpenSelected' | 'filletSelected' | 'chamferSelected' | 'moveDimension' | 'toggleFixedSelected' | 'toggleConstructionSelected' | 'clearSelection' | 'openSketchPattern' | 'setSketchPattern' | 'applySketchPattern' | 'cancelSketchPattern' | 'putDownDimension' | 'undoSketch' | 'redoSketch' | 'solveNow' | 'commitSketch' | 'finishAndExtrude' | 'finishAndRevolve'> => ({
+export const sketchSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'sketchPick' | 'startSketchPick' | 'cancelSketchPick' | 'addSketchPoint' | 'undoSketchPoint' | 'startSketchOn' | 'startSketch' | 'editSketch' | 'projectInto' | 'setSketch' | 'discardSketch' | 'setSketchTool' | 'armRelation' | 'setSketchName' | 'setSketchImage' | 'startImagePick' | 'scaleSketchImage' | 'setSketchOffset' | 'setSketchLevel' | 'setSketchAngle' | 'setSketchTolerance' | 'sketchClick' | 'sketchTangentArc' | 'finishSpline' | 'moveSplinePoint' | 'fitSplinesToSlice' | 'sketchBoxSelect' | 'sketchDragStart' | 'sketchDrag' | 'sketchDragEnd' | 'alignToSelected' | 'autoFit' | 'refitChains' | 'inferAllCorners' | 'closeAll' | 'joinSelected' | 'addRelation' | 'addDimension' | 'dimensionSelection' | 'setDimensionValue' | 'setDimensionForm' | 'setDistanceAxis' | 'finishDimension' | 'removeSelectedConstraint' | 'selectConstraint' | 'deleteSelected' | 'sharpenSelected' | 'filletSelected' | 'chamferSelected' | 'moveDimension' | 'toggleFixedSelected' | 'toggleConstructionSelected' | 'clearSelection' | 'openSketchPattern' | 'setSketchPattern' | 'applySketchPattern' | 'cancelSketchPattern' | 'putDownDimension' | 'undoSketch' | 'redoSketch' | 'solveNow' | 'commitSketch' | 'finishAndExtrude' | 'finishAndRevolve'> => ({
+
+  sketchPick: null,
+  startSketchPick: (how) => set({ ...CLOSE_OTHERS, sketchPick: how === 'points' ? { how, points: [] } : { how } }),
+  cancelSketchPick: () => set({ sketchPick: null }),
+  addSketchPoint: (point, toward) => {
+    const pick = get().sketchPick
+    if (pick?.how !== 'points') return ''
+    const points = [...pick.points, point]
+    if (points.length < 3) {
+      set({ sketchPick: { how: 'points', points } })
+      return `Point ${points.length} of 3 is down. Click the next one.`
+    }
+    let plane = planeThroughPoints(points)
+    if (typeof plane !== 'string' && dot(plane.normal, toward) < 0) plane = planeThroughPoints(points, true)
+    // The first two stay: another third is all it takes.
+    if (typeof plane === 'string') return plane
+    const frame = frameOfPlane(plane)
+    if (!frame) return 'No plane runs through these points.'
+    get().startSketch({ kind: 'fitted', frame, label: 'the plane through 3 points' }, frame)
+    return 'Sketch on the plane through your 3 points. Draw on it, or fit the slice.'
+  },
+  undoSketchPoint: () => set((s) => (s.sketchPick?.how === 'points' ? { sketchPick: { how: 'points', points: s.sketchPick.points.slice(0, -1) } } : {})),
 
   startSketchOn: (plane) => {
     const store = useStore.getState()
@@ -87,6 +110,7 @@ export const sketchSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'startS
       revolveDraft: null,
       featureDraft: null,
       bodyPick: null,
+      sketchPick: null,
       hint: null,
       selection: null,
       gripField: null,

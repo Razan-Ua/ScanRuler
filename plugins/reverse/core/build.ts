@@ -2774,6 +2774,16 @@ export class Builder {
         }
         return { shape, history }
       }
+      case 'extend': {
+        const found = this.findEdges(step.body, step.edges, step.id, { asked: step.edgesWhere })
+        if ('lost' in found) throw new Error(`The edge this extension was on is gone (was: ${found.lost}).`)
+        const sewn = k.extendSheet(body.shape, found.hashes, step.distance)
+        if (sewn.pieces > 1) {
+          k.release(sewn.shape)
+          throw new Error(`The extension of ${body.name} does not join on to it along the whole edge — extend fewer edges at once, or by less.`)
+        }
+        return { shape: sewn.shape, ...this.sheetHistory([body], sewn.shape), ...(body.fit ? { fit: body.fit } : {}) }
+      }
       case 'offsetBody':
         // Every face of an offset is new, and the offset's own.
         return { shape: k.offsetSolid(body.shape, step.distance), history: new Map() }
@@ -4224,8 +4234,12 @@ export class Builder {
       // copies; and trimmed before it is thickened: split by sheets or
       // solids, cut or intersected by a solid, sewn to another sheet. The
       // result stays a sheet.
-      if (body.surface && step.kind !== 'pattern' && step.kind !== 'split' && step.kind !== 'boolean') {
-        fail(step.id, 'A sheet is not worked on as a solid — split a body with it, or thicken it first. A sheet takes a Pattern, a Split (by sheets or solids) and a Combine (trimmed by a solid, or sewn to a sheet).')
+      if (body.surface && step.kind !== 'pattern' && step.kind !== 'split' && step.kind !== 'boolean' && step.kind !== 'extend') {
+        fail(step.id, 'A sheet is not worked on as a solid — split a body with it, or thicken it first. A sheet takes an Extend, a Pattern, a Split (by sheets or solids) and a Combine (trimmed by a solid, or sewn to a sheet).')
+        return
+      }
+      if (step.kind === 'extend' && !body.surface) {
+        fail(step.id, `${body.name} is a solid: only a surface is extended by its edges. Move face carries a solid's side on.`)
         return
       }
       // A Combine is held to its volume identity: the volumes before it,
@@ -4339,7 +4353,7 @@ export class Builder {
       if (trimmed && result.fit) trimmed.fit = result.fit
       // No longer the whole patch it was fitted as (fittedFor); once
       // joined, never again one surface.
-      if (trimmed && (step.kind === 'split' || step.kind === 'boolean')) trimmed.reshaped = body.reshaped === 'joined' || (step.kind === 'boolean' && step.op === 'join') ? 'joined' : 'trimmed'
+      if (trimmed && (step.kind === 'split' || step.kind === 'boolean' || step.kind === 'extend')) trimmed.reshaped = body.reshaped === 'joined' || step.kind === 'extend' || (step.kind === 'boolean' && step.op === 'join') ? 'joined' : 'trimmed'
       if (split) this.saySplit(step.kind === 'cutPlane' ? `The cut ${planeWords(step.plane.origin, step.plane.normal)}` : 'The combine', body.name, settled, step.id)
       results.push({ id: step.id, status: 'ok', ...(result.note ? { note: result.note } : {}), ...(result.edges ? { edges: result.edges } : {}), ...(step.kind === 'boolean' ? { took: tools.length } : {}), ...(result.offScan ? { offScan: result.offScan } : {}) })
     } catch (e) {

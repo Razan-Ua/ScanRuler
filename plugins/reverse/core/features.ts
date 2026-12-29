@@ -432,6 +432,22 @@ export interface VariableEdge {
  *  chamfer makes with it. */
 export type ChamferMode = 'equal' | 'twoDistances' | 'distanceAngle'
 
+/** A surface body carried on past some of its outer edges, straight along
+ *  its own slope at each — for a sheet that falls short of what it is to
+ *  be trimmed by. */
+export interface ExtendFeature extends FeatureFlags {
+  id: number
+  kind: 'extend'
+  name: string
+  body: number
+  edges: EdgeRef[]
+  /** As a fillet's. */
+  edgesWhere?: StoredPick<EdgeRef>[]
+  distance: number
+  exprs?: Record<string, string>
+  visible: boolean
+}
+
 export interface ChamferFeature extends FeatureFlags {
   id: number
   kind: 'chamfer'
@@ -1106,7 +1122,7 @@ export type TrimPrimitive = {
   footprint?: Vec3[]
 } | Exclude<Primitive, { kind: 'slab' | 'prism' }>
 
-export type BodyFeature = ShellFeature | FilletFeature | ChamferFeature | HoleFeature | ThreadFeature | CutPlaneFeature | MirrorFeature | BooleanFeature | SplitFeature | PatternFeature | DraftFeature | MoveFaceFeature | DeleteFaceFeature | OffsetBodyFeature
+export type BodyFeature = ShellFeature | FilletFeature | ChamferFeature | ExtendFeature | HoleFeature | ThreadFeature | CutPlaneFeature | MirrorFeature | BooleanFeature | SplitFeature | PatternFeature | DraftFeature | MoveFaceFeature | DeleteFaceFeature | OffsetBodyFeature
 export type Feature = SketchFeature | ExtrudeFeature | RevolveFeature | ExtractFeature | SheetFeature | LoftFeature | SweepFeature | ThickenFeature | SurfaceFeature | NetworkFeature | TrimFeature | ImportFeature | MoveBodyFeature | BodyFeature
 
 /** The solid an extracted element or shadow becomes, resolved to plain

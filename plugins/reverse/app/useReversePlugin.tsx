@@ -36,7 +36,12 @@ import { useSketchSceneSync } from './useSketchSceneSync'
 import { bodyColor, chainArcStart, reEditorOpen, snapFaceOf, useReverse } from '../state/reStore'
 import { useRePrefs } from '../state/rePrefs'
 import type { TangentEdges } from '../core/edgeLines'
+import { scale } from '../../../src/core/vec'
+import { extendGripOf } from './reExtend'
+import { useSketchPlanePick } from './useSketchPlanePick'
 import { installCompareInDeviation, reverseSession } from './reSession'
+import { cornerEdges } from '../core/extendGrip'
+import type { EdgeInfo } from '../core/build'
 import { NO_PICK } from '../core/bodyFolders'
 import { liveMapScale } from '../core/liveMap'
 import { snapFitKind, snapReading } from '../core/snapFace'
@@ -117,6 +122,7 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
   })
   // The notes for an agent pinned on the part, while the connection is on.
   useNotePins(sceneRef)
+  useSketchPlanePick(sceneRef)
   useNetworkLayer(sceneRef)
   const sketchOpen = useReverse((s) => s.sketchDraft !== null)
   const sketchModelShown = useReverse((s) => s.sketchModelShown)
@@ -276,7 +282,12 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
   const flushGrip = () => {
     const m = gripMove.current
     gripMove.current = null
-    if (m && isFeatureSide(m.side)) useReverse.getState().gripDrag(m.side, m.delta, 'move')
+    if (!m || !isFeatureSide(m.side)) return
+    const re = useReverse.getState()
+    // An Extend's corner runs further than its edges: the arrow stays under
+    // the hand, and the distance is the edges'.
+    const run = m.side === 'radius' ? (extendGripOf(re.featureDraft)?.run ?? 1) : 1
+    re.gripDrag(m.side, m.delta / run, 'move')
   }
   const gripDrag = (side: GripSide, delta: number, phase: 'start' | 'move' | 'end'): boolean => {
     if (!isFeatureSide(side)) return false
@@ -336,18 +347,28 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
     reSceneOf(scene).onBodyEdgePick = (hit, x, y, additive) => {
       const re = useReverse.getState()
       if (useNotes.getState().placing) pinNoteOnBody(scene, { type: 'edge', ...hit }, x, y)
+      else if (re.featureDraft?.kind === 'extend' && hit.edge.faces.length > 1) useStore.getState().setStatus('That edge is inside the surface. Click one of its outer edges or corners.')
       else if (re.featureDraft) re.toggleDraftEdge(hit.bodyId, hit.edge)
       else if (!reEditorOpen(re)) re.pickBodyItem({ type: 'edge', bodyId: hit.bodyId, edge: hit.edge }, { x, y }, additive)
     }
     reSceneOf(scene).onBodyVertexPick = (hit, x, y, additive) => {
       const re = useReverse.getState()
       if (useNotes.getState().placing) pinNoteOnBody(scene, { type: 'vertex', ...hit }, x, y)
-      else if (!reEditorOpen(re)) re.pickBodyItem({ type: 'vertex', bodyId: hit.bodyId, point: hit.point }, { x, y }, additive)
+      else if (re.featureDraft?.kind === 'extend') {
+        // A corner stands for the outer edges that meet in it: picked
+        // together, and let go together.
+        const at = cornerEdges(reverseSession()?.topologies.get(hit.bodyId)?.edges ?? [], hit.point)
+        const d = re.featureDraft
+        const held = (e: EdgeInfo) => d.body === hit.bodyId && d.edges.some((x) => x.hash === e.hash)
+        if (at.every(held)) for (const e of at) re.toggleDraftEdge(hit.bodyId, e)
+        else re.addDraftEdges(hit.bodyId, at)
+      } else if (!reEditorOpen(re)) re.pickBodyItem({ type: 'vertex', bodyId: hit.bodyId, point: hit.point }, { x, y }, additive)
     }
     reSceneOf(scene).onPartPointPick = (point) => {
       // A click on the part while an extrude is set up: the end in play goes
       // through the point.
-      useStore.getState().setStatus(useReverse.getState().extrudeToPoint(point))
+      const re = useReverse.getState()
+      useStore.getState().setStatus(re.sketchPick?.how === 'points' ? re.addSketchPoint(point, scale(scene.viewDirection(), -1)) : re.extrudeToPoint(point))
     }
     reSceneOf(scene).onBodyWindowPick = (hit, x, y) => {
       // A window over the bodies: into the open fillet, chamfer, shell or
@@ -362,9 +383,9 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
         for (const [id, n] of counts) if (best === null || n > (counts.get(best) ?? 0)) best = id
         return best
       }
-      if (d && (d.kind === 'fillet' || d.kind === 'chamfer')) {
+      if (d && (d.kind === 'fillet' || d.kind === 'chamfer' || d.kind === 'extend')) {
         const body = d.body ?? mostOn(hit.edges)
-        if (body !== null) re.addDraftEdges(body, hit.edges.filter((e) => e.bodyId === body).map((e) => e.edge))
+        if (body !== null) re.addDraftEdges(body, hit.edges.filter((e) => e.bodyId === body && (d.kind !== 'extend' || e.edge.faces.length === 1)).map((e) => e.edge))
       } else if (d && (d.kind === 'shell' || d.kind === 'draft' || d.kind === 'moveFace' || d.kind === 'deleteFace')) {
         const body = d.body ?? mostOn(hit.faces)
         if (body !== null) re.addDraftFaces(body, hit.faces.filter((f) => f.bodyId === body).map((f) => f.face))

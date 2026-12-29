@@ -24,6 +24,7 @@ const ROWS = '[data-test="feature-row"], [data-test="feature-row-rolled"]'
 const KIND_WORDS: Partial<Record<Feature['kind'], string>> = {
   fillet: 'fillet',
   chamfer: 'chamfer',
+  extend: 'extend',
   hole: 'hole',
   thread: 'thread',
   draft: 'draft',

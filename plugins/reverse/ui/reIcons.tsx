@@ -8,6 +8,14 @@ import type { ReactNode } from 'react'
 import { Icon, IconFrame, type IconName } from '../../../src/ui/icons'
 
 const RE_ICONS = {
+  // A sheet, the piece added past its edge, and the pull.
+  extend: (
+    <>
+      <path d="M3.5 7.5h8v9h-8Z" />
+      <path className="i-ds i-th" d="M11.5 7.5h5v9h-5" />
+      <path className="i-a" d="M12.5 12h8M17.8 9.3l2.7 2.7-2.7 2.7" />
+    </>
+  ),
   // A regular polygon on its construction circle: corners on the circle,
   // the centre and a corner clicked.
   polygon: (

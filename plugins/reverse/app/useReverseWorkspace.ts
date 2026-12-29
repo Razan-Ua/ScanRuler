@@ -24,6 +24,7 @@ import { FACE_SLICE_INSET_MM, liftPoint, type Feature, type PlaneRef, type Sketc
 import { describePlaneRef, resolveAxis, resolveFeatures, resolvePlaneFrame } from '../core/resolve'
 import { chainsOfEdges } from '../core/segment'
 import { imageCorners } from '../core/sketchImage'
+import { extendGripOf } from './reExtend'
 import { edgeGrip, extrudeGrips, extrudeGripsAt, faceGrip, moveGrip, moveGrips, prismStretch, revolveGrip, taperGrip, type FeatureGrip } from '../core/preview'
 import { matrix4Of, mergeMeshes, movedFaceMesh, moveMatrix } from '../core/move'
 import { bodiesOfPick } from '../core/bodyFolders'
@@ -322,6 +323,9 @@ export function useReverseWorkspace({
       case 'fillet':
       case 'chamfer':
         return { mode: 'edges', bodies }
+      // Outer edges of a sheet: any sheet's for the first.
+      case 'extend':
+        return { mode: 'edgesAndCorners', bodies: d.edges.length > 0 || d.featureId !== undefined ? bodies : useReverse.getState().bodies.filter((b) => b.surface).map((b) => b.id) }
       // A patch network's curve along a body's edge: any body's edge,
       // while its curves are drawn.
       case 'network':
@@ -344,6 +348,8 @@ export function useReverseWorkspace({
   // An extrude by numbers takes a click on the part for one of them: the
   // end in play is put through the point clicked (reStore.extrudeToPoint).
   const extrudeTakesPoint = useReverse((s) => s.extrudeDraft?.extent.kind === 'distance' || s.extrudeDraft?.extent.kind === 'symmetric')
+
+  const sketchPick = useReverse((s) => s.sketchPick)
 
   // ---- the bodies on the part ----------------------------------------------------------
   const bodiesVersion = useReverse((s) => s.bodiesVersion)
@@ -731,16 +737,19 @@ export function useReverseWorkspace({
     if (draftPick) reSceneOf(scene).setBodyPickMode(draftPick.mode, draftPick.bodies)
     // An extrude reaching to a face takes the face on the part.
     else if (toFaceOpen) reSceneOf(scene).setBodyPickMode('faces', null)
+    // A sketch's plane being clicked: a flat face, or points, a corner
+    // caught by the ones that land near it.
+    else if (sketchPick) reSceneOf(scene).setBodyPickMode(sketchPick.how === 'plane' ? 'faces' : 'corners', null)
     else reSceneOf(scene).setBodyPickMode(editorOpen ? null : 'all', null)
     return () => reSceneOf(scene).setBodyPickMode(null, null)
     // Runs on the listed dependencies only, not on everything it reads.
-  }, [onReverse, sketchOpen, editorOpen, draftPickKey, toFaceOpen, bodiesVersion, sceneRef])
+  }, [onReverse, sketchOpen, editorOpen, draftPickKey, toFaceOpen, sketchPick?.how, bodiesVersion, sceneRef])
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene) return
-    reSceneOf(scene).setPartPointPick(onReverse && !sketchOpen && extrudeTakesPoint)
+    reSceneOf(scene).setPartPointPick(onReverse && !sketchOpen && (extrudeTakesPoint || sketchPick?.how === 'points'))
     return () => reSceneOf(scene).setPartPointPick(false)
-  }, [onReverse, sketchOpen, extrudeTakesPoint, sceneRef])
+  }, [onReverse, sketchOpen, extrudeTakesPoint, sketchPick?.how, sceneRef])
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene) return
@@ -769,6 +778,7 @@ export function useReverseWorkspace({
       const body = d.body
       if (d.kind === 'shell' || d.kind === 'draft' || d.kind === 'moveFace' || d.kind === 'deleteFace') for (const f of d.faces) if (f.hash >= 0) faces.push({ bodyId: body, hash: f.hash })
       if (d.kind === 'thread' && d.face && d.face.hash >= 0) faces.push({ bodyId: body, hash: d.face.hash })
+      if (d.kind === 'extend') for (const e of d.edges) if (e.hash >= 0) edges.push({ bodyId: body, hash: e.hash })
       if (d.kind === 'fillet' || d.kind === 'chamfer') {
         for (const e of d.edges) if (e.hash >= 0) edges.push({ bodyId: body, hash: e.hash })
         // The edges the round will run on along, tangent to the picked
@@ -799,9 +809,11 @@ export function useReverseWorkspace({
       const made = new Set(name ? drivenBy(name, r.parameters, r.features) : [])
       for (const [bodyId, topology] of topologies) for (const f of topology.faces) if (made.has(f.fingerprint.origin)) faces.push({ bodyId, hash: f.hash })
     }
+    // The points a sketch's plane is being put through.
+    if (onReverse && sketchPick?.how === 'points') for (const point of sketchPick.points) corners.push({ bodyId: -1, point })
     reSceneOf(scene).setBodyPicks(faces, edges, chain, corners)
     reSceneOf(scene).setVaryingEnds(varying, unitsShown)
-  }, [onReverse, editorOpen, selection, featureDraft, toFaceExtent, pulledFace, bodiesVersion, sceneRef, unitsShown, parameterLit])
+  }, [onReverse, editorOpen, selection, featureDraft, toFaceExtent, pulledFace, bodiesVersion, sceneRef, unitsShown, parameterLit, sketchPick])
 
   /** The feature the open editor would make, as a feature, or null while
    *  it is not complete enough to build — nothing picked, no axis yet. A
@@ -1056,7 +1068,7 @@ export function useReverseWorkspace({
       if (d.faces.some((f) => f.hash < 0)) re.setFeatureDraft({ faces: d.faces.map(faceOf) })
     } else if (d.kind === 'thread') {
       if (d.face && d.face.hash < 0) re.setFeatureDraft({ face: faceOf(d.face) })
-    } else if (d.kind === 'fillet' || d.kind === 'chamfer') {
+    } else if (d.kind === 'fillet' || d.kind === 'chamfer' || d.kind === 'extend') {
       const edgeOf = (e: EdgeInfo): EdgeInfo => {
         if (e.hash >= 0) return e
         const i = matchEdge(e.fingerprint, topology.edges.map((x) => x.fingerprint), tol)
@@ -1366,6 +1378,9 @@ export function useReverseWorkspace({
       if ((featureDraft.kind === 'fillet' || featureDraft.kind === 'chamfer') && featureDraft.edges[0]) {
         const g = edgeGrip(featureDraft.edges[0].fingerprint)
         if (g) grips = [g]
+      } else if (featureDraft.kind === 'extend') {
+        const g = extendGripOf(featureDraft)
+        if (g) grips = [g.grip]
       } else if (featureDraft.kind === 'shell' && featureDraft.faces[0]) grips = [faceGrip(featureDraft.faces[0].fingerprint)]
       else if (featureDraft.kind === 'moveFace' && featureDraft.faces[0]) grips = [moveGrip(featureDraft.faces[0].fingerprint, featureDraft.offset)]
       else if (featureDraft.kind === 'moveBody' && featureDraft.bodies.length > 0) grips = moveGrips(featureDraft)

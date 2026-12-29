@@ -50,6 +50,7 @@ export const FEATURE_ICONS: Record<Feature['kind'], KeyIconName> = {
   shell: 'shell',
   fillet: 'fillet',
   chamfer: 'chamfer',
+  extend: 'extend',
   hole: 'hole',
   // A thread is a screw of a profile about an axis — Revolve's picture, as
   // a coil's is; the key that starts one has a picture of its own.
@@ -102,6 +103,8 @@ export function bodyFeatureReading(f: Exclude<Feature, { kind: 'sketch' | 'extru
       const how = f.mode === 'twoDistances' ? `, ${len(f.distance)} on the reference face and ${len(f.distance2 ?? f.distance)} on the other${f.flip ? ' (flipped)' : ''}` : f.mode === 'distanceAngle' ? `, ${len(f.distance)} on the reference face at ${f.angleDeg ?? 45}° to it${f.flip ? ' (flipped)' : ''}` : ''
       return { text: size, title: `${f.edges.length} edge${f.edges.length === 1 ? '' : 's'} of ${names(f.body)} chamfered${how}${f.chain ? ', tangent chains along' : ''}: ${f.edges.map(edgeText).join('; ')}` }
     }
+    case 'extend':
+      return { text: len(f.distance), title: `${names(f.body)} carried on by ${len(f.distance)} past ${f.edges.length} of its outer edges: ${f.edges.map(edgeText).join('; ')}` }
     case 'hole': {
       const axis = f.axis
       const along = axis.kind === 'element' ? `along ${ctx.elements.find((e) => e.id === axis.id)?.name ?? 'a deleted element'}` : axis.kind === 'point' ? `into ${faceText(axis.face)} at its centre` : `along ${faceText(axis.face)}`

@@ -55,6 +55,8 @@ export function featureDraftReady(d: FeatureDraft): boolean {
       return d.body !== null && ((d.edges.length > 0 && d.radius > 0) || (d.edges.length === 0 && (d.variable?.length ?? 0) > 0)) && (d.variable ?? []).every((v) => v.radius[0] > 0 && v.radius[1] > 0)
     case 'chamfer':
       return d.body !== null && d.edges.length > 0 && d.distance > 0 && (d.mode !== 'twoDistances' || d.distance2 > 0) && (d.mode !== 'distanceAngle' || (d.angleDeg > 0 && d.angleDeg < 90))
+    case 'extend':
+      return d.body !== null && d.edges.length > 0 && d.distance > 0
     case 'hole':
       return d.body !== null && d.axis !== null && d.radius > 0 && (d.depth === null || d.depth > 0)
     case 'thread':
@@ -208,6 +210,8 @@ export function featureOfDraft(d: FeatureDraft, id: number, name: string): Featu
       return { id, kind: 'shell', name, body: d.body!, faces: d.faces.map((f) => f.fingerprint), thickness: d.thickness, visible: true }
     case 'fillet':
       return { id, kind: 'fillet', name, body: d.body!, edges: d.edges.map((e) => e.fingerprint), radius: d.radius, chain: d.chain, ...(d.skipFailing ? { skipFailing: true } : {}), ...(d.variable?.length ? { variable: d.variable.map((v) => ({ edge: v.edge.fingerprint, radius: v.radius })) } : {}), visible: true }
+    case 'extend':
+      return { id, kind: 'extend', name, body: d.body!, edges: d.edges.map((e) => e.fingerprint), distance: d.distance, visible: true }
     case 'chamfer':
       return {
         id,
@@ -380,6 +384,7 @@ export function keyParameterOf(f: Feature): { value: number; unit: KeyUnit } | n
     case 'fillet':
       return f.edges.length > 0 ? { value: f.radius, unit: LENGTH_UNIT } : null
     case 'chamfer':
+    case 'extend':
       return { value: f.distance, unit: LENGTH_UNIT }
     case 'hole':
       return { value: 2 * f.radius, unit: LENGTH_UNIT }
@@ -417,6 +422,7 @@ export function withKeyParameter(f: Feature, value: number): Feature {
     case 'fillet':
       return positive > 0 && f.edges.length > 0 ? { ...f, radius: positive } : f
     case 'chamfer':
+    case 'extend':
       return positive > 0 ? { ...f, distance: positive } : f
     case 'hole':
       return positive > 0 ? { ...f, radius: positive / 2 } : f
@@ -468,7 +474,7 @@ export function gripSlotPath(side: FeatureGripSide, s: Pick<ReState, 'extrudeDra
     case 'turn':
       return 'angleDeg'
     case 'radius':
-      return s.featureDraft?.kind === 'chamfer' ? 'distance' : 'radius'
+      return s.featureDraft?.kind === 'chamfer' || s.featureDraft?.kind === 'extend' ? 'distance' : 'radius'
     case 'thickness':
       return 'thickness'
     case 'move':
@@ -491,7 +497,7 @@ function gripFieldBase(s: Pick<ReState, 'extrudeDraft' | 'revolveDraft' | 'featu
   if (s.revolveDraft && side === 'turn') return { value: s.revolveDraft.angleDeg, unit: '°' }
   const d = s.featureDraft
   if (d && side === 'radius' && d.kind === 'fillet') return { value: d.radius, unit: LENGTH_UNIT }
-  if (d && side === 'radius' && d.kind === 'chamfer') return { value: d.distance, unit: LENGTH_UNIT }
+  if (d && side === 'radius' && (d.kind === 'chamfer' || d.kind === 'extend')) return { value: d.distance, unit: LENGTH_UNIT }
   if (d && side === 'thickness' && d.kind === 'shell') return { value: d.thickness, unit: LENGTH_UNIT }
   if (d && side === 'move' && d.kind === 'moveFace') return { value: d.offset, unit: LENGTH_UNIT }
   if (d && d.kind === 'moveBody' && isMoveGripSide(side)) {
