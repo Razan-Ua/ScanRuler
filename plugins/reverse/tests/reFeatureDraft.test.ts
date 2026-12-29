@@ -267,6 +267,41 @@ describe('the feature drafts', () => {
     expect(featureDraftReady(d)).toBe(false)
   })
 
+  it('a trim by hand takes the surfaces in view, its planes and the pieces clicked, and puts the surfaces it cut away', () => {
+    const sheet = (id: number, visible = true) => ({ id, name: `Surface ${id}`, visible, volume: 0, faces: 1, closed: false, triangles: 2, surface: true })
+    useReverse.setState({ bodies: [sheet(5), sheet(6), sheet(7, false)], results: {} })
+    const re = () => useReverse.getState()
+    const draft = () => {
+      const d = re().featureDraft
+      if (d?.kind !== 'trim') throw new Error('no trim open')
+      return d
+    }
+    re().startFeature('trim', { hand: { planes: [], away: [] } })
+    expect(draft().tools).toEqual([{ kind: 'body', id: 5 }, { kind: 'body', id: 6 }])
+    // The same plane twice is one plane.
+    for (let i = 0; i < 2; i++) re().addTrimPlane({ kind: 'world', axis: 'x', offset: 4 })
+    expect(draft().hand!.planes).toEqual([{ kind: 'world', axis: 'x', offset: 4 }])
+    // Clicked, clicked again before the part shows it gone, clicked, and
+    // clicked once it does — by the point it was taken away with.
+    const piece = { at: [1, 2, 3] as [number, number, number], by: [] as [number, number, number][] }
+    re().toggleTrimPiece(piece)
+    expect(draft().hand!.away).toEqual([[1, 2, 3]])
+    re().toggleTrimPiece(piece)
+    expect(draft().hand!.away).toEqual([])
+    re().toggleTrimPiece(piece)
+    re().toggleTrimPiece({ at: [1, 2, 4], by: [[1, 2, 3]] })
+    expect(draft().hand!.away).toEqual([])
+    re().toggleTrimPiece(piece)
+    const id = re().commitFeature()
+    expect(re().features.find((f) => f.id === id)).toMatchObject({ kind: 'trim', hand: { planes: [{ axis: 'x', offset: 4 }], away: [[1, 2, 3]] } })
+    expect(re().hiddenBodies).toEqual(expect.arrayContaining([5, 6]))
+    re().editFeature(id!)
+    expect(draft().hand!.away).toEqual([[1, 2, 3]])
+    re().setTrimByHand(false)
+    expect(draft().hand).toBeUndefined()
+    re().cancelFeature()
+  })
+
   it('a draft takes the first flat face as its neutral plane and the faces after it as the ones leaned', () => {
     useReverse.getState().startFeature('draft')
     const round: FaceInfo = { hash: 9, fingerprint: { kind: 'cylinder', centroid: [0, 0, 5], dir: [0, 0, 1], area: 50, radius: 3, center: [0, 0, 5], origin: 2 } }

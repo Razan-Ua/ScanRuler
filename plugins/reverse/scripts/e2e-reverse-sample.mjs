@@ -270,6 +270,7 @@ const surfacesMade = await page.evaluate(
 check(surfacesMade === 8, `the L’s eight faces are fitted as surfaces (${surfacesMade})`)
 await page.waitForFunction(() => document.querySelectorAll('[data-test=body-row]').length === 9 && !window.__re.store.getState().building, { timeout: 120_000 }).catch(() => {})
 await click(page, '[data-test=feature-trim]')
+await click(page, '[data-test=feature-trim-auto]')
 await page.waitForSelector('[data-test=trim-editor]')
 check(/8 of 9/.test(await page.$eval('[data-test=trim-count]', (el) => el.textContent)), 'the Trim box opens with every surface body in the set, the solid left out')
 const tolText = await page.$eval('[data-test=trim-tolerance-source]', (el) => el.textContent)

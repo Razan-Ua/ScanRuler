@@ -16,6 +16,7 @@ import { LAYER_ORDER, type SceneLayer, type SceneLayerHost } from '../../../src/
 import { CAP_SLOT, CapSet, cutColor, type CapPart } from '../../../src/viewer/sliceCap'
 import { hatch } from '../../../src/viewer/hatch'
 import { applyFinish } from '../../../src/viewer/viewThemes'
+import type { TrimPiece } from '../core/buildTypes'
 import type { TangentEdges } from '../core/edgeLines'
 import { SketchOverlay, type SketchLineHit, type SketchOverlayItem, type SketchRegionHit } from './sketchOverlay'
 import { CoordinatePlanes } from './coordinatePlanes'
@@ -35,6 +36,11 @@ const nearSpot = (a: { x: number; y: number }, b: { x: number; y: number }) => M
 /** The red what two bodies share is drawn in — a trim's open edges' red:
  *  something on the part to see to — hatched, as a body may be red. */
 const OVERLAP_COLOR = 0xe0564f
+
+/** A piece a trim by hand takes away. */
+const TRIMMED_COLOR = 0xe0564f
+
+const samePoint = (a: Vec3, b: Vec3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
 
 export class ReScene {
   private host: SceneLayerHost
@@ -97,6 +103,9 @@ export class ReScene {
   /** A click on the part while a place on it is asked for — see
    *  setPartPointPick — in the part's coordinates. */
   onPartPointPick: ((point: Vec3, clientX: number, clientY: number) => void) | null = null
+  /** A click on a piece of a surface being trimmed by hand — see
+   *  setTrimPieces. */
+  onTrimPiecePick: ((piece: TrimPiece) => void) | null = null
   /** A click on a corner of a body, with nothing armed but the selection. */
   onBodyVertexPick: ((hit: BodyVertexHit, clientX: number, clientY: number, additive: boolean) => void) | null = null
   /** A window dragged over the bodies with Shift held — see beginBodyWindow
@@ -229,6 +238,11 @@ export class ReScene {
             return true
           }
         }
+        const trimmed = this.trimPieceAt(x, y)
+        if (trimmed) {
+          this.onTrimPiecePick?.(trimmed.piece)
+          return true
+        }
         const item = this.bodyItemAt(x, y)
         if (item?.kind === 'vertex') this.onBodyVertexPick?.(item.hit, x, y, additive)
         else if (item?.kind === 'edge') this.onBodyEdgePick?.(item.hit, x, y, additive)
@@ -240,6 +254,13 @@ export class ReScene {
       // grip or a lit sketch region, which are on top.
       // The body under it is told to the body list, whose row lights.
       hover: (at, covered) => {
+        const trimmed = at && !covered ? this.trimPieceAt(at.x, at.y) : null
+        if (this.hoverTrimPiece(trimmed)) this.host.setCursor(trimmed ? 'pointer' : '')
+        if (trimmed) {
+          this.bodyPicks.setHovered(null, null, null)
+          this.setHoveredBody(null)
+          return true
+        }
         if (!this.bodyPicks.picking()) {
           this.setHoveredBody(null)
           return false
@@ -299,6 +320,7 @@ export class ReScene {
           material.needsUpdate = true
         }
         dress(this.bodyPreview)
+        for (const p of this.trimPieces) dress(p.mesh)
         for (const mesh of this.bodyMeshes.values()) dress(mesh)
         for (const o of this.overlaps) dress(o.mesh)
         this.bodyPicks.setClipping(planes)
@@ -384,6 +406,90 @@ export class ReScene {
     if (edge) return { kind: 'edge', hit: edge }
     const face = this.bodyPicks.faceAt(clientX, clientY)
     return face && face.distance <= this.scanWallAt(clientX, clientY) ? { kind: 'face', hit: face } : null
+  }
+
+  /** The pieces of the surfaces being trimmed by hand, drawn in the place
+   *  of the bodies `replaces` names: those that stay in the trim's colour,
+   *  those taken away a faint red, each a click target. */
+  private trimPieces: { piece: TrimPiece; mesh: THREE.Mesh; edges: THREE.LineSegments; color: string }[] = []
+  private hoveredPiece: Vec3 | null = null
+  setTrimPieces(pieces: readonly TrimPiece[], color: string, replaces: readonly number[]): void {
+    // Takes the last pieces away with the ghost, and the bodies out of sight.
+    this.setBodyPreview(null, color)
+    this.replacedBodies = new Set(replaces)
+    for (const [id, body] of this.bodyMeshes) (body.material as THREE.Material).visible = !this.replacedBodies.has(id)
+    this.showOverlaps()
+    this.bodyPicks.setPreviewEdges(replaces, null)
+    for (const piece of pieces) {
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.BufferAttribute(piece.mesh.positions, 3))
+      geometry.setAttribute('normal', new THREE.BufferAttribute(piece.mesh.normals, 3))
+      geometry.setIndex(new THREE.BufferAttribute(piece.mesh.indices, 1))
+      const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+      applyFinish(material, this.host.theme())
+      material.clippingPlanes = this.host.clipPlanes()
+      const mesh = new THREE.Mesh(geometry, material)
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 30), new THREE.LineBasicMaterial({ transparent: true, clippingPlanes: this.host.clipPlanes() }))
+      mesh.add(edges)
+      this.bodyGroup.add(mesh)
+      this.trimPieces.push({ piece, mesh, edges, color })
+    }
+    this.paintTrimPieces()
+    this.host.invalidate()
+  }
+
+  private clearTrimPieces(): void {
+    for (const { mesh, edges } of this.trimPieces) {
+      this.bodyGroup.remove(mesh)
+      for (const o of [mesh, edges]) {
+        o.geometry.dispose()
+        ;(o.material as THREE.Material).dispose()
+      }
+    }
+    this.trimPieces = []
+  }
+
+  private paintTrimPieces(): void {
+    for (const { piece, mesh, edges, color } of this.trimPieces) {
+      const away = piece.by.length > 0
+      const lit = this.hoveredPiece !== null && samePoint(this.hoveredPiece, piece.at)
+      const material = mesh.material as THREE.MeshStandardMaterial
+      // Under the cursor it shows what a click does: a piece to be taken
+      // away goes red, one to be brought back takes its colour again.
+      material.color.set(away !== lit ? TRIMMED_COLOR : color)
+      material.opacity = away ? (lit ? 0.5 : 0.12) : lit ? 0.75 : 0.85
+      material.depthWrite = !away
+      mesh.renderOrder = away ? 4 : 3
+      const line = edges.material as THREE.LineBasicMaterial
+      line.color.set(away ? TRIMMED_COLOR : 0x1b1b1b)
+      line.opacity = away ? 0.35 : 0.9
+      edges.renderOrder = mesh.renderOrder
+    }
+  }
+
+  /** Light the piece under the cursor. Returns whether anything changed. */
+  private hoverTrimPiece(hit: { piece: TrimPiece } | null): boolean {
+    const was = this.hoveredPiece
+    const now = hit?.piece.at ?? null
+    if (was === now || (was && now && samePoint(was, now))) return false
+    this.hoveredPiece = now
+    this.paintTrimPieces()
+    this.host.invalidate()
+    return true
+  }
+
+  /** The piece a click at a client point takes: the nearest on the ray that
+   *  neither the scan, where it is drawn solid, nor a body that can be
+   *  clicked instead stands before. A piece that stays goes ahead of one
+   *  taken away lying in front of it, which is all but out of sight. */
+  private trimPieceAt(clientX: number, clientY: number): { piece: TrimPiece } | null {
+    if (this.trimPieces.length === 0) return null
+    this.host.setPickRay(clientX, clientY)
+    this.host.partGroup.updateWorldMatrix(true, true)
+    const hits = this.host.raycaster.intersectObjects(this.trimPieces.map((p) => withBoundsTree(p.mesh)), false)
+    const reach = Math.min(this.scanWallAt(clientX, clientY), (this.bodyPicks.picking() ? this.bodyPicks.faceAt(clientX, clientY)?.distance : undefined) ?? Infinity)
+    const met = hits.filter((h) => h.distance <= reach).flatMap((h) => this.trimPieces.filter((p) => p.mesh === h.object))
+    return met.find((p) => p.piece.by.length === 0) ?? met[0] ?? null
   }
 
   private setHoveredBody(id: number | null): void {
@@ -610,6 +716,7 @@ export class ReScene {
     color: string,
     options: { through?: boolean; replaces?: readonly number[]; edges?: boolean } = {},
   ): void {
+    this.clearTrimPieces()
     const replaces = mesh ? (options.replaces ?? []) : []
     this.replacedBodies = new Set(replaces)
     for (const [id, body] of this.bodyMeshes) (body.material as THREE.Material).visible = !this.replacedBodies.has(id)

@@ -6,7 +6,7 @@
 import type { StoreApi } from 'zustand'
 import { len, sub } from '../../../src/core/vec'
 import type { Vec3 } from '../../../src/core/types'
-import { partialRound, type SketchFeature, toolsOf, type TrimTool, withKeptQueries } from '../core/features'
+import { partialRound, type SketchFeature, toolsOf, type TrimByHand, type TrimTool, withKeptQueries } from '../core/features'
 import { findRegions } from '../core/regions'
 import { DEFAULT_SURFACE_FIT } from '../core/surfaceFit'
 import { emptyNetworkDraft, networkDraftOf } from './reNetworkDraft'
@@ -54,7 +54,7 @@ function withVarying(d: Extract<FeatureDraft, { kind: 'fillet' }>, varying: read
 type StoreSet = StoreApi<ReState>['setState']
 type StoreGet = StoreApi<ReState>['getState']
 
-export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featureDraft' | 'startFeature' | 'editFeature' | 'setFeatureDraft' | 'setTrimTools' | 'cancelFeature' | 'commitFeature' | 'addToRegion' | 'setRegion' | 'toggleDraftFace' | 'addDraftEdges' | 'addDraftFaces' | 'toggleDraftEdge' | 'clearDraftPicks' | 'setMoveBodies' | 'editNetwork'> => ({
+export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featureDraft' | 'startFeature' | 'editFeature' | 'setFeatureDraft' | 'setTrimTools' | 'setTrimByHand' | 'addTrimPlane' | 'toggleTrimPiece' | 'cancelFeature' | 'commitFeature' | 'addToRegion' | 'setRegion' | 'toggleDraftFace' | 'addDraftEdges' | 'addDraftFaces' | 'toggleDraftEdge' | 'clearDraftPicks' | 'setMoveBodies' | 'editNetwork'> => ({
 
   featureDraft: null,
   startFeature: (kind, init) =>
@@ -156,8 +156,10 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
           draft = { kind, ...emptyNetworkDraft() }
           break
         case 'trim': {
-          // Every surface body there is: the set a part's surfaces make.
-          const tools: TrimTool[] = s.bodies.filter((b) => b.surface).map((b) => ({ kind: 'body', id: b.id }))
+          // Every surface body there is: the set a part's surfaces make. By
+          // hand, those in view: a surface put away is not one to cut.
+          const byHand = (init as { hand?: TrimByHand } | undefined)?.hand !== undefined
+          const tools: TrimTool[] = s.bodies.filter((b) => b.surface && (!byHand || b.visible)).map((b) => ({ kind: 'body', id: b.id }))
           draft = { kind, tools, tolerance: trimToleranceFor(tools, s.results), toleranceTyped: false, overlap: DEFAULT_SPLIT_OVERLAP }
           break
         }
@@ -247,7 +249,7 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
           draft = { kind: 'surface', ...head, region: f.region, floodDeg: DEFAULT_FLOOD_DEG, paint: false, fit: { ...f.fit, net: f.fit.net ? { ...f.fit.net } : null }, shape: f.shape ?? 'freeform', constrain: f.constrain ? { ...f.constrain } : { mode: 'auto' }, ...(f.regionBox ? { regionBox: f.regionBox } : {}), ...(f.regionStale ? { regionStale: f.regionStale } : {}) }
           break
         case 'trim':
-          draft = { kind: 'trim', ...head, tools: f.tools.map((t) => ({ ...t })), tolerance: f.tolerance, toleranceTyped: true, overlap: f.overlap }
+          draft = { kind: 'trim', ...head, tools: f.tools.map((t) => ({ ...t })), tolerance: f.tolerance, toleranceTyped: true, overlap: f.overlap, ...(f.hand ? { hand: { planes: [...f.hand.planes], away: [...f.hand.away] } } : {}) }
           break
         case 'network':
           draft = { kind: 'network', ...head, ...networkDraftOf(f) }
@@ -269,6 +271,37 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
         tools = index < 0 ? [...d.tools, selection] : d.tools.filter((_, i) => i !== index)
       }
       return { featureDraft: { ...d, tools, tolerance: d.toleranceTyped ? d.tolerance : trimToleranceFor(tools, s.results) } }
+    }),
+  setTrimByHand: (on) =>
+    set((s) => {
+      const d = s.featureDraft
+      if (d?.kind !== 'trim' || (d.hand !== undefined) === on) return {}
+      // A measured plane is a tool of the one and a cutting plane of the
+      // other: it goes along.
+      if (on) {
+        const flat = (t: TrimTool) => t.kind === 'element' && s.elementRefs.some((e) => e.id === t.id && e.fit?.kind === 'plane')
+        return { featureDraft: { ...d, tools: d.tools.filter((t) => !flat(t)), hand: { planes: d.tools.filter(flat).map((t) => ({ kind: 'plane', id: t.id })), away: [] } } }
+      }
+      const { hand, ...rest } = d
+      const planes = hand!.planes.flatMap((p): TrimTool[] => (p.kind === 'plane' && !p.offset ? [{ kind: 'element', id: p.id }] : []))
+      return { featureDraft: { ...rest, tools: [...d.tools, ...planes] } }
+    }),
+  addTrimPlane: (plane) =>
+    set((s) => {
+      const d = s.featureDraft
+      if (d?.kind !== 'trim' || !d.hand || d.hand.planes.some((p) => JSON.stringify(p) === JSON.stringify(plane))) return {}
+      return { featureDraft: { ...d, hand: { ...d.hand, planes: [...d.hand.planes, plane] } } }
+    }),
+  toggleTrimPiece: (piece) =>
+    set((s) => {
+      const d = s.featureDraft
+      if (d?.kind !== 'trim' || !d.hand) return {}
+      // What the piece goes by may be a click older than the part shows: its
+      // own point in the list already means it was taken away since.
+      const same = (a: Vec3) => (b: Vec3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
+      const names = [...piece.by, piece.at]
+      const left = d.hand.away.filter((p) => !names.some(same(p)))
+      return { featureDraft: { ...d, hand: { ...d.hand, away: left.length < d.hand.away.length ? left : [...d.hand.away, piece.at] } } }
     }),
   cancelFeature: () => set((s) => ({ featureDraft: null, preview: { status: 'idle' }, gripField: null, bodyPick: null, hint: null, ...(s.featureDraft?.featureId !== undefined ? { buildVersion: s.buildVersion + 1 } : {}) })),
   commitFeature: () => {
@@ -334,6 +367,9 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
     // is the wall's own skin, and drawn twice the two flicker — and a sheet
     // in view goes into a STEP export. The body list's eye brings it back.
     if (next.kind === 'thicken') get().setBodiesVisible([next.sheet], false)
+    // The surfaces a trim by hand cut: left in view, what was taken away
+    // would still be there. A solid only cut, and stays as it was.
+    if (next.kind === 'trim' && next.hand) get().setBodiesVisible(next.tools.filter((t) => t.kind === 'body' && s.bodies.some((b) => b.id === t.id && b.surface)).map((t) => t.id), false)
     return id
   },
   addToRegion: (vertices, remove) =>

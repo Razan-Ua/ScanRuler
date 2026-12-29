@@ -15,8 +15,9 @@ import { MarkTools } from '../../../src/ui/MarkTools'
 import { RefPicker } from '../../../src/ui/RefPicker'
 import { NameField } from '../../../src/ui/RefSelect'
 import { COINCIDENCE_MM, type Relation, relationsFor, relationWords, TILT_TOLERANCE_DEG } from '../core/autoConstrain'
-import { type AxisRef, type ChamferMode, constrainRefs, type SketchFeature, type SplitKeep, type SurfaceShape, type ThickenSide, type TrimTool } from '../core/features'
+import { type AxisRef, type ChamferMode, constrainRefs, planeAtOffset, planeOffset, planeTakesOffset, type SketchFeature, type SplitKeep, type SurfaceShape, type ThickenSide, type TrimTool } from '../core/features'
 import { INSERT_SIZES, insertHole, insertSize } from '../core/inserts'
+import { describePlaneRef } from '../core/resolve'
 import { snapFitKind } from '../core/snapFace'
 import { symmetryPlaneRef } from '../core/symmetryPlane'
 import { chamferRadius, faceAgainstThread, maxThreadOffset, minorDiameter, sizeForFace, sizeOf, THREAD_STANDARDS, threadDepth, threadDesignation, threadName, threadProblem, threadSizes, threadsPerInch, type ThreadStandard } from '../core/thread'
@@ -1174,8 +1175,87 @@ export function FeatureEditor() {
         ...solids.map((e) => ({ kind: 'element' as const, id: e.id })),
       ]
       const selected = tools.filter(has).length
+      const mode = (
+        <div className="moderow" role="radiogroup" aria-label="Which pieces stay" data-test="trim-mode">
+          <button type="button" role="radio" aria-checked={d.hand !== undefined} className={d.hand ? 'on' : undefined} data-test="trim-by-hand" title="Cut the surfaces by a plane and by each other, and click the pieces to take away" onClick={() => re.getState().setTrimByHand(true)}>
+            Manual
+          </button>
+          <button type="button" role="radio" aria-checked={d.hand === undefined} className={d.hand ? undefined : 'on'} data-test="trim-by-scan" title="Keep the pieces lying on the scan, and close them into a solid" onClick={() => re.getState().setTrimByHand(false)}>
+            Auto
+          </button>
+        </div>
+      )
+      if (d.hand) {
+        const hand = d.hand
+        const setHand = (patch: Partial<typeof hand>) => set({ hand: { ...hand, ...patch } })
+        const checks = [
+          ...surfaces.map((b) => ({ tool: { kind: 'body', id: b.id } as TrimTool, name: b.surface ? b.name : `${b.name} · solid, only cuts` })),
+          // Planes have a list of their own.
+          ...solids.filter((e) => e.fit!.kind !== 'plane').map((e) => ({ tool: { kind: 'element', id: e.id } as TrimTool, name: `${e.name} · ${e.fit!.kind}, only cuts` })),
+        ]
+        fields = (
+          <>
+            {mode}
+            <div className="field">
+              <span>
+                1. Cut with a plane
+                <InfoDot title="Cut with a plane">
+                  <p>
+                    Choose a plane here, or click one on the part: a coordinate plane, a section or a
+                    plane measured in 3D Measure. It cuts every surface it crosses and leaves nothing
+                    of its own. Its offset moves it along. Add as many as you need.
+                  </p>
+                  <p>Surfaces that cross also cut each other, with no plane at all.</p>
+                </InfoDot>
+              </span>
+            </div>
+            <label className="field">
+              <span>Plane</span>
+              <PlaneSelect value={null} testId="trim-plane" placeholder={hand.planes.length > 0 ? 'Add another plane…' : 'Choose a plane…'} onChange={(plane) => re.getState().addTrimPlane(plane)} />
+            </label>
+            {hand.planes.map((p, i) => (
+              <div key={i} className="toolrow" data-test="trim-plane-row" style={{ alignItems: 'center' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  {planeTakesOffset(p) ? (
+                    <Num label={p.kind === 'world' ? `${p.axis.toUpperCase()} =` : describePlaneRef(planeAtOffset(p, 0), { sections, elements })} testId={`trim-plane-offset-${i}`} value={planeOffset(p)} onCommit={(v) => setHand({ planes: hand.planes.map((x, j) => (j === i ? planeAtOffset(x, v) : x)) })} />
+                  ) : (
+                    describePlaneRef(p, { sections, elements })
+                  )}
+                </div>
+                <button type="button" data-test={`trim-plane-remove-${i}`} style={{ flex: 'none' }} title="Do not cut with this plane" aria-label="Remove the plane" onClick={() => setHand({ planes: hand.planes.filter((_, j) => j !== i) })}>
+                  ✕
+                </button>
+              </div>
+            ))}
+            <div className="field">
+              <span>2. Surfaces to cut</span>
+            </div>
+            <div className="checklist" data-test="trim-tools">
+              {checks.map(({ tool, name }) => (
+                <label key={`${tool.kind}${tool.id}`} className="checkrow">
+                  <input type="checkbox" data-test={`trim-tool-${tool.kind}-${tool.id}`} checked={has(tool)} onChange={() => select(tool)} />
+                  <span>{name}</span>
+                </label>
+              ))}
+            </div>
+            <div className="field">
+              <span>3. Click what to cut away</span>
+              <b data-test="trim-away-count" style={{ fontSize: 12 }}>
+                {hand.away.length} cut away
+              </b>
+            </div>
+            <p className="hint">Point at a piece on the part: it turns red. Click it and it is cut away; click it again to bring it back.</p>
+            <div className="toolrow">
+              <button type="button" data-test="trim-back-last" disabled={hand.away.length === 0} onClick={() => setHand({ away: hand.away.slice(0, -1) })}>Bring back last</button>
+              <button type="button" data-test="trim-back-all" disabled={hand.away.length === 0} onClick={() => setHand({ away: [] })}>Bring back all</button>
+            </div>
+          </>
+        )
+        break
+      }
       fields = (
         <>
+          {mode}
           <div className="field">
             <span>
               Surfaces

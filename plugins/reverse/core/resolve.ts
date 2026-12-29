@@ -398,10 +398,16 @@ export function resolveFeatures(
           primitives.push(p)
         }
       }
+      for (const ref of f.hand?.planes ?? []) {
+        const frame = resolvePlaneFrame(ref, ctx)
+        if (!frame) lost = 'A plane this trim cuts with is gone.'
+        else primitives.push({ kind: 'plane', origin: frame.origin, normal: frame.normal, basisU: frame.basisU, basisV: frame.basisV })
+      }
       if (lost) failed(f, lost)
+      else if (f.hand && bodies.length === 0) failed(f, 'Pick a surface to trim.')
       else if (bodies.length + primitives.length === 0) failed(f, 'The trim has no surfaces to close.')
       else if (!(f.tolerance > 0) || !(f.overlap > 0 && f.overlap <= 1)) failed(f, 'The trim needs a tolerance above zero and an overlap between 0 and 1.')
-      else steps.push({ kind: 'trim', id: f.id, name: f.name, bodies, primitives, tolerance: f.tolerance, overlap: f.overlap })
+      else steps.push({ kind: 'trim', id: f.id, name: f.name, bodies, primitives, tolerance: f.tolerance, overlap: f.overlap, ...(f.hand ? { away: f.hand.away } : {}) })
       continue
     }
     if (f.kind === 'surface') {

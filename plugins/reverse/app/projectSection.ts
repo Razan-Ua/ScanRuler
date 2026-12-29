@@ -132,6 +132,12 @@ export function validateFeatureJson(e: Record<string, unknown>): void {
     for (const k of ['pivot', 'translate', 'rotate']) vector(e[k], 3, `moveBody.${k}`)
     fields(e, 'copy', 'boolean', 'moveBody')
   }
+  // A trim by hand: its planes, and the points its pieces go by.
+  if (e.kind === 'trim' && e.hand !== undefined) {
+    const hand = object(e.hand, 'trim.hand')
+    for (const p of array(hand.planes, 'trim.hand.planes')) object(p, 'trim.hand.plane')
+    for (const p of array(hand.away, 'trim.hand.away')) vector(p, 3, 'trim.hand.away')
+  }
   // A patch network: its nodes and curves by id and position, its cells
   // by their seeds — positions in the scan's frame. A cell has no id of
   // its own, its place in the list being what names it.

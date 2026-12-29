@@ -395,6 +395,11 @@ function boxFields(s: ReverseSession, kind: FeatureDraftKind, input: Json, box: 
       if (has('tolerance')) Object.assign(out, { tolerance: input.tolerance, toleranceTyped: true })
       else if (has('tools') && !d) out.tolerance = trimToleranceFor(out.tools as TrimTool[], re().results)
       void d
+      if (has('hand')) {
+        const hand = input.hand as { planes?: Json[]; away?: Vec3[] } | null
+        const was = box.kind === 'trim' ? box.hand : undefined
+        out.hand = hand === null ? undefined : { planes: hand.planes?.map((p) => planeOf(s, p)) ?? was?.planes ?? [], away: hand.away ?? was?.away ?? [] }
+      }
       if (has('overlap')) out.overlap = input.overlap
       break
   }
